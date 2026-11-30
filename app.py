@@ -737,7 +737,9 @@ def main():
             table_rows.append({
                 "Symbol": r["symbol"], "Sector": r["sector"], "Status": r["status"],
                 "Price": r["price"], "Resistance": r["resistance"], "RSI": r["rsi"],
-                "Volume x": r["volume_ratio"], "Risk %": r["risk_pct"],
+                "Volume x": round(r["volume_ratio"], 2) if np.isfinite(r["volume_ratio"]) else "N/A",
+                "Volume Status": "PASS" if r["volume_ok"] else "FAIL",
+                "Risk %": r["risk_pct"],
                 "Entry": r["entry"], "Stop Loss": r["stop_loss"], "Target": r["target"],
                 "Score": r["score"], "Reason": r["note"],
             })
