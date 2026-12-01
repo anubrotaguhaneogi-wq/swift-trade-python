@@ -488,7 +488,7 @@ def analyze_stock(symbol: str, sector: str, data: Dict[str, pd.DataFrame],
         status, note = "WAIT", "Breakout volume is insufficient or historical same-slot baseline is unavailable."
     elif breakout and gap_up and not confirm5:
         status, note = "TRIGGER", "Gap-up breakout; wait for 5M hold and confirmation."
-   elif breakout and trend_up:
+    elif breakout and trend_up:
         status, note = "BUY", "1H uptrend, 15M breakout and volume confirmed."
         
     elif breakout:
