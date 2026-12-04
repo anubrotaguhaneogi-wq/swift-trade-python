@@ -492,7 +492,7 @@ def analyze_stock(symbol: str, sector: str, data: Dict[str, pd.DataFrame],
         status, note = "LATE", "Breakout is extended or RSI is above the approved entry zone."
     elif breakout and not volume_ok:
         status, note = "WAIT", "Breakout volume is insufficient or historical same-slot baseline is unavailable."
-        elif breakout and not (RSI_MIN_BUY <= rsi_value <= RSI_MAX_BUY):
+    elif breakout and not (RSI_MIN_BUY <= rsi_value <= RSI_MAX_BUY):
             status, note = "WAIT", "Breakout detected, but RSI is outside the allowed BUY range (48-72)."
 
     elif breakout and gap_up and not confirm5:
