@@ -431,12 +431,18 @@ def analyze_stock(symbol: str, sector: str, data: Dict[str, pd.DataFrame],
         signal_age_min = 0.0
 
     signal_fresh = (not breakout) or signal_age_min <= MAX_SIGNAL_AGE_MIN
-    volume_ratio = (
-    same_slot_volume_ratio(m15, signal_start_ts)
-    if breakout and signal_start_ts is not None
-    else float("nan")
+        # Calculate relative volume for every analyzed stock.
+    # Use breakout candle volume when breakout exists; otherwise use latest completed 15M candle.
+    volume_check_ts = (
+        signal_start_ts
+        if breakout and signal_start_ts is not None
+        else sig_ts
     )
-    volume_ok = bool(np.isfinite(volume_ratio) and volume_ratio >= MIN_VOLUME_RATIO)
+    volume_ratio = same_slot_volume_ratio(m15, volume_check_ts)
+    volume_ok = bool(
+        np.isfinite(volume_ratio)
+        and volume_ratio >= MIN_VOLUME_RATIO
+    )
     # 5M confirmation uses multi-day history for EMA warm-up
     m5 = m5.copy()
     m5["ema9"] = ema(m5["Close"], EMA_FAST)
