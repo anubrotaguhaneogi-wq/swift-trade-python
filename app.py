@@ -492,11 +492,17 @@ def analyze_stock(symbol: str, sector: str, data: Dict[str, pd.DataFrame],
         status, note = "LATE", "Breakout is extended or RSI is above the approved entry zone."
     elif breakout and not volume_ok:
         status, note = "WAIT", "Breakout volume is insufficient or historical same-slot baseline is unavailable."
-    elif breakout and gap_up and not confirm5:
-        status, note = "TRIGGER", "Gap-up breakout; wait for 5M hold and confirmation."
-    elif breakout and trend_up:
-        status, note = "BUY", "1H uptrend, 15M breakout and volume confirmed."
-        
+            elif breakout and not (RSI_MIN_BUY <= rsi_value <= RSI_MAX_BUY):
+            status, note = "WAIT", "Breakout detected, but RSI is outside the allowed BUY range (48-72)."
+
+        elif breakout and gap_up and not confirm5:
+            status, note = "TRIGGER", "Gap-up breakout; wait for 5M hold and confirmation."
+
+        elif breakout and not confirm5:
+            status, note = "TRIGGER", "Breakout detected; waiting for 5M confirmation."
+
+        elif breakout and trend_up and volume_ok and confirm5:
+            status, note = "BUY", "Fresh 15M breakout, 1H uptrend, volume and 5M confirmation passed."
     elif breakout:
         status, note = "TRIGGER", "Breakout detected; waiting for all confirmation conditions."
     elif near and trend_up and extension_pct <= 0:
