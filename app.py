@@ -200,21 +200,40 @@ def market_calendar_status(day: date) -> Tuple[bool, str]:
         return day.weekday() < 5, f"Calendar lookup failed; weekday-only fallback ({exc})"
 
 
+
 def completed_candles(frame: pd.DataFrame, interval: str, current: Optional[pd.Timestamp] = None) -> pd.DataFrame:
-    """Keep only bars whose expected end time has passed.
-    Yahoo timestamps are assumed to mark candle start. This assumption must be
-    checked against the live Yahoo feed before relying on minute-level execution.
+    """Keep only completed candles inside the NSE regular trading session.
+    Yahoo intraday timestamps are treated as candle start times.
+    The final partial session candle is complete only after 15:30 IST.
     """
     if frame is None or frame.empty:
         return pd.DataFrame(columns=OHLCV)
-    current = current or now_ist()
+
+    current = current if current is not None else now_ist()
     df = to_ist_frame(frame)
+
     minutes = INTERVAL_MINUTES[interval]
     idx = pd.DatetimeIndex(df.index)
-    ends = idx + pd.Timedelta(minutes=minutes)
+
+    session_open = idx.normalize() + pd.Timedelta(hours=9, minutes=15)
     session_close = idx.normalize() + pd.Timedelta(hours=15, minutes=30)
-    ends = pd.DatetimeIndex([min(e, c) if e.date() == c.date() else e for e, c in zip(ends, session_close)])
-    return df.loc[ends <= current].copy()
+
+    # Exclude pre-market and after-market candles.
+    valid_session = (idx >= session_open) & (idx < session_close)
+
+    # Calculate expected candle completion time.
+    ends = idx + pd.Timedelta(minutes=minutes)
+
+    # Cap the final candle at NSE market close.
+    ends = pd.DatetimeIndex([
+        min(end, close)
+        for end, close in zip(ends, session_close)
+    ])
+
+    completed = valid_session & (ends <= current)
+
+    return df.loc[completed].copy()
+        
 
 
 def last_price_from_intraday(frames: Dict[str, pd.DataFrame]) -> Tuple[Optional[float], Optional[pd.Timestamp], str]:
