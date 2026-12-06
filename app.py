@@ -467,24 +467,44 @@ def analyze_stock(symbol: str, sector: str, data: Dict[str, pd.DataFrame],
     m5["ema9"] = ema(m5["Close"], EMA_FAST)
     today5 = m5[m5.index.date == session_date]
 
-    if len(today5) >= 2:
-        last5 = today5.iloc[-1]
-        confirm5 = bool(
-            last5["Close"] > resistance
-            and last5["Close"] > last5["ema9"]
-        )
-    else:
-        confirm5 = False
+    
+    live_price, live_ts, live_interval = last_price_from_intraday(
+        {"1m": m1_raw, "5m": m5_raw, "15m": m15_raw}
+    )
 
-    live_price, live_ts, live_interval = last_price_from_intraday({"1m": m1_raw, "5m": m5_raw, "15m": m15_raw})
-    if live_price is None or live_ts is None:
-        live_price, live_ts, live_interval = signal_close, sig_ts, "15M fallback"
-    age_min = max(0.0, (now - live_ts).total_seconds() / 60.0)
-    deviation = abs(live_price / signal_close - 1) * 100 if signal_close else 999
-    stale = age_min > MAX_LIVE_AGE_MIN or deviation > MAX_PRICE_DEVIATION_PCT
-    if deviation > MAX_PRICE_DEVIATION_PCT:
+    live_data_available = live_price is not None and live_ts is not None
+
+    if not live_data_available:
         live_price = signal_close
+        live_ts = sig_ts
+        live_interval = "15M fallback"
 
+    age_min = max(
+        0.0,
+        (now - live_ts).total_seconds() / 60.0
+    )
+
+    deviation = (
+        abs(live_price / signal_close - 1) * 100
+        if live_data_available and signal_close > 0
+        else float("nan")
+    )
+
+    deviation_invalid = (
+        np.isfinite(deviation)
+        and deviation > MAX_PRICE_DEVIATION_PCT
+    )
+
+    stale = (
+        not live_data_available
+        or age_min > MAX_LIVE_AGE_MIN
+        or deviation_invalid
+    )
+
+    # Never use an unverified live price for entry calculations.
+    if deviation_invalid:
+        live_price = signal_close
+                      
     extension_pct = (live_price / resistance - 1) * 100
     change_pct = (live_price / prev_close - 1) * 100 if prev_close else 0.0
     near = -NEAR_DISTANCE_PCT <= extension_pct <= 0
