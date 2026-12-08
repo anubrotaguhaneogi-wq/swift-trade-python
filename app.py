@@ -745,24 +745,21 @@ def render_stock_card(row: dict, rank: int):
         "BUY": "#00c853", "TRIGGER": "#ffca28", "NEAR": "#29b6f6",
         "CAUTION": "#ff9800", "LATE": "#fb8c00", "WAIT": "#90a4ae", "AVOID": "#ef5350"
     }.get(row["status"], "#90a4ae")
-    st.markdown(f"""
-    
+  
     trade_levels_html = ""
 
     if row["status"] == "BUY":
         trade_levels_html = f"""
         <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:7px;">
-            <div style="background:#0a1522;padding:8px;border-radius:7px;">
-                <small>ENTRY</small><br><b>{money(row['entry'])}</b>
-            </div>
-            <div style="background:#0a1522;padding:8px;border-radius:7px;">
-                <small>STOP LOSS</small><br><b style="color:#ff8a80;">{money(row['stop_loss'])}</b>
-            </div>
-            <div style="background:#0a1522;padding:8px;border-radius:7px;">
-                <small>TARGET</small><br><b style="color:#69f0ae;">{money(row['target'])}</b>
-            </div>
+            <div>ENTRY: {money(row['entry'])}</div>
+            <div>STOP LOSS: {money(row['stop_loss'])}</div>
+            <div>TARGET: {money(row['target'])}</div>
         </div>
         """
+
+    st.markdown(f"""
+    
+    
     
     <div style="border:1px solid #29415c;border-left:5px solid {color};border-radius:12px;padding:14px;margin-bottom:12px;background:#101d2d;">
       <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;">
