@@ -775,11 +775,9 @@ def render_stock_card(row: dict, rank: int):
         <span>Volume: {row['volume_ratio']:.2f}x</span>
         <span>5M Confirm: {'✅' if row['confirm5'] else '❌'}</span>
       </div>
-      <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:7px;">
-        <div style="background:#0a1522;padding:8px;border-radius:7px;"><small>ENTRY</small><br><b>{money(row['entry'])}</b></div>
-        <div style="background:#0a1522;padding:8px;border-radius:7px;"><small>STOP LOSS</small><br><b style="color:#ff8a80;">{money(row['stop_loss'])}</b></div>
-        <div style="background:#0a1522;padding:8px;border-radius:7px;"><small>TARGET</small><br><b style="color:#69f0ae;">{money(row['target'])}</b></div>
-      </div>
+      
+            {trade_levels_html}
+            
       <div style="margin-top:9px;color:#b7c7d8;font-size:.78rem;">
         Resistance: {money(row['resistance'])} · RSI: {row['rsi']:.1f} · Risk: {row['risk_pct']:.2f}% · Score: {row['score']:.2f}
       </div>
