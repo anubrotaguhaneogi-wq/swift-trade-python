@@ -205,7 +205,7 @@ def market_calendar_status(day: date) -> Tuple[bool, str]:
     except Exception as exc:
         return False, f"Calendar lookup failed; trading disabled ({exc})"
         
-        return day.weekday() < 5, f"Calendar lookup failed; weekday-only fallback ({exc})"
+        
 
 
 
