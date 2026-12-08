@@ -190,13 +190,21 @@ def fetch_interval(symbols: List[str], interval: str):
 
 def market_calendar_status(day: date) -> Tuple[bool, str]:
     """Return (is_session, explanation). A calendar fallback is explicitly flagged."""
+    
     if not HAS_NSE_CALENDAR:
-        return day.weekday() < 5, "NSE holiday calendar package unavailable; weekday-only fallback"
+        return False, "NSE calendar unavailable; trading disabled for safety"
+
     try:
         cal = mcal.get_calendar("NSE")
-        schedule = cal.schedule(start_date=day.isoformat(), end_date=day.isoformat())
+        schedule = cal.schedule(
+            start_date=day.isoformat(),
+            end_date=day.isoformat()
+        )
         return not schedule.empty, "NSE exchange calendar"
+
     except Exception as exc:
+        return False, f"Calendar lookup failed; trading disabled ({exc})"
+        
         return day.weekday() < 5, f"Calendar lookup failed; weekday-only fallback ({exc})"
 
 
