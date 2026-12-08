@@ -468,14 +468,27 @@ def analyze_stock(symbol: str, sector: str, data: Dict[str, pd.DataFrame],
     today5 = m5[m5.index.date == session_date]
 
    
-    if len(today5) >= 2:
-        last5 = today5.iloc[-1]
-        confirm5 = bool(
-            last5["Close"] > resistance
-            and last5["Close"] > last5["ema9"]
+    
+    confirm5 = False
+
+    if breakout and signal_start_ts is not None:
+        breakout_confirmed_at = (
+            signal_start_ts + pd.Timedelta(minutes=15)
         )
-    else:
-        confirm5 = False
+
+        post_breakout_5m = today5[
+            today5.index >= breakout_confirmed_at
+        ]
+
+        if not post_breakout_5m.empty:
+            last5 = post_breakout_5m.iloc[-1]
+
+            confirm5 = bool(
+                pd.notna(last5["ema9"])
+                and last5["Close"] > resistance
+                and last5["Close"] > last5["ema9"]
+            )
+            
         
     live_price, live_ts, live_interval = last_price_from_intraday(
         {"1m": m1_raw, "5m": m5_raw, "15m": m15_raw}
