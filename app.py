@@ -466,6 +466,30 @@ def analyze_stock(symbol: str, sector: str, data: Dict[str, pd.DataFrame],
     m15 = m15.copy()
     m15["rsi"] = rsi(m15["Close"])
     m15["atr"] = atr(m15)
+
+    m15["macd_line"], m15["macd_signal"], m15["macd_hist"] = macd(m15["Close"])
+
+    cross_up = (
+        (m15["macd_line"].shift(1) <= m15["macd_signal"].shift(1))
+        & (m15["macd_line"] > m15["macd_signal"])
+    )
+
+    macd_crossovers = m15.loc[
+        cross_up & (m15.index.date == session_date)
+    ]
+
+    macd_cross = not macd_crossovers.empty
+
+    if macd_cross:
+        macd_signal_ts = macd_crossovers.index[-1]
+        macd_age_min = max(
+            0.0,
+            (now - (macd_signal_ts + pd.Timedelta(minutes=15))).total_seconds() / 60.0
+        )
+    else:
+        macd_signal_ts = None
+        macd_age_min = float("inf")
+    
     today15 = m15[m15.index.date == session_date]
     if today15.empty:
         return None, "No completed 15M candle for current session"
