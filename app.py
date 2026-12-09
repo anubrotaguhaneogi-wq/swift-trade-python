@@ -383,33 +383,33 @@ def market_context() -> Dict[str, object]:
     is_session, calendar_note = market_calendar_status(now.date())
     t = now.time()
 
-if not is_session:
-    phase = "CLOSED"
+    if not is_session:
+        phase = "CLOSED"
     if calendar_note == "NSE exchange calendar":
         message = "আজ NSE ট্রেডিং সেশন নেই।"
     else:
         message = (
             "NSE Calendar যাচাই করা যাচ্ছে না। "
             "নিরাপত্তার জন্য BUY সিগন্যাল বন্ধ রাখা হয়েছে।"
-        )
+            )
         
-            elif t < MARKET_OPEN:
+                    elif t < MARKET_OPEN:
         phase = "PREOPEN"
         message = "বাজার খোলেনি"
 
-    elif t >= MARKET_CLOSE:
+            elif t >= MARKET_CLOSE:
         phase = "CLOSED"
         message = "বাজার বন্ধ"
 
-    elif t < dtime(9, 30):
+            elif t < dtime(9, 30):
         phase = "EARLY"
         message = "প্রথম ১৫ মিনিট নতুন এন্ট্রি এড়ানো"
 
-    elif t >= ENTRY_CUTOFF:
+            elif t >= ENTRY_CUTOFF:
         phase = "NO_NEW_ENTRY"
         message = "নতুন BUY entry cutoff পেরিয়ে গেছে"
 
-    else:
+            else:
         phase = "OPEN"
         message = ""
     return {"phase": phase, "message": message, "calendar_note": calendar_note, "now": now}
