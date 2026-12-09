@@ -375,7 +375,7 @@ if not is_session:
             "নিরাপত্তার জন্য BUY সিগন্যাল বন্ধ রাখা হয়েছে।"
         )
         
-        message = "আজ NSE ট্রেডিং সেশন নেই।"
+        
     elif t < MARKET_OPEN:
         phase = "PREOPEN"
         message = "বাজার খোলেনি।"
