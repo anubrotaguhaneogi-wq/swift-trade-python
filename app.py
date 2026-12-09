@@ -331,6 +331,24 @@ def rsi(series: pd.Series, period: int = RSI_PERIOD) -> pd.Series:
     value = value.mask((avg_gain == 0) & (avg_loss == 0), 50)
     return value.fillna(50)
 
+def macd(series: pd.Series):
+    fast_ema = series.ewm(
+        span=12, adjust=False, min_periods=12
+    ).mean()
+
+    slow_ema = series.ewm(
+        span=26, adjust=False, min_periods=26
+    ).mean()
+
+    macd_line = fast_ema - slow_ema
+    signal_line = macd_line.ewm(
+        span=9, adjust=False, min_periods=9
+    ).mean()
+
+    histogram = macd_line - signal_line
+
+    return macd_line, signal_line, histogram
+
 
 def atr(frame: pd.DataFrame, period: int = ATR_PERIOD) -> pd.Series:
     prev_close = frame["Close"].shift(1)
