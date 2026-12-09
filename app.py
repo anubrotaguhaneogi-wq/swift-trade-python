@@ -394,18 +394,18 @@ if not is_session:
         )
         
         
-    elif t < MARKET_OPEN:
-        phase = "PREOPEN"
-        message = "বাজার খোলেনি।"
-    elif t >= MARKET_CLOSE:
-        phase = "CLOSED"
-        message = "বাজার বন্ধ।"
-    elif t < dtime(9, 30):
-        phase = "EARLY"
-        message = "প্রথম ১৫ মিনিটে নতুন এন্ট্রি এড়ানো হচ্ছে।"
-    elif t >= ENTRY_CUTOFF:
-        phase = "NO_NEW_ENTRY"
-        message = "নতুন BUY entry cutoff পেরিয়ে গেছে; বিদ্যমান সেটআপ শুধু পর্যবেক্ষণ করুন।"
+        elif t < MARKET_OPEN:
+            phase = "PREOPEN"
+            message = "বাজার খোলেনি।"
+        elif t >= MARKET_CLOSE:
+            phase = "CLOSED"
+            message = "বাজার বন্ধ।"
+        elif t < dtime(9, 30):
+            phase = "EARLY"
+            message = "প্রথম ১৫ মিনিটে নতুন এন্ট্রি এড়ানো হচ্ছে।"
+        elif t >= ENTRY_CUTOFF:
+            phase = "NO_NEW_ENTRY"
+            message = "নতুন BUY entry cutoff পেরিয়ে গেছে; বিদ্যমান সেটআপ শুধু পর্যবেক্ষণ করুন।"
     else:
         phase = "OPEN"
         message = ""
