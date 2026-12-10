@@ -380,40 +380,50 @@ def same_slot_volume_ratio(frame: pd.DataFrame, breakout_ts: pd.Timestamp, lookb
 
 def market_context() -> Dict[str, object]:
     now = now_ist()
+
     is_session, calendar_note = market_calendar_status(now.date())
     t = now.time()
 
     if not is_session:
         phase = "CLOSED"
+
         if calendar_note == "NSE exchange calendar":
             message = "আজ NSE ট্রেডিং সেশন নেই।"
-         else:
+        else:
             message = (
                 "NSE Calendar যাচাই করা যাচ্ছে না। "
-                "নিরাপত্তার জন্য BUY সিগন্যাল বন্ধ রাখা হয়েছে।"
-                )
-        
-            elif t < MARKET_OPEN:
+                "নিরাপত্তার জন্য BUY সিগন্যাল বন্ধ রাখা হয়েছে।"
+            )
+
+    elif t < MARKET_OPEN:
         phase = "PREOPEN"
-        message = "বাজার খোলেনি"
+        message = "বাজার খোলেনি।"
 
-            elif t >= MARKET_CLOSE:
+    elif t >= MARKET_CLOSE:
         phase = "CLOSED"
-        message = "বাজার বন্ধ"
+        message = "বাজার বন্ধ।"
 
-            elif t < dtime(9, 30):
+    elif t < dtime(9, 30):
         phase = "EARLY"
-        message = "প্রথম ১৫ মিনিট নতুন এন্ট্রি এড়ানো"
+        message = "প্রথম ১৫ মিনিটে নতুন এন্ট্রি এড়ানো হচ্ছে।"
 
-            elif t >= ENTRY_CUTOFF:
+    elif t >= ENTRY_CUTOFF:
         phase = "NO_NEW_ENTRY"
-        message = "নতুন BUY entry cutoff পেরিয়ে গেছে"
+        message = (
+            "নতুন BUY entry cutoff পেরিয়ে গেছে; "
+            "বিদ্যমান সেটআপ শুধু পর্যবেক্ষণ করুন।"
+        )
 
-            else:
+    else:
         phase = "OPEN"
         message = ""
-    return {"phase": phase, "message": message, "calendar_note": calendar_note, "now": now}
 
+    return {
+        "phase": phase,
+        "message": message,
+        "calendar_note": calendar_note,
+        "now": now
+}
 
 def index_market_filter(index_data: Dict[str, dict]) -> Tuple[bool, str]:
     """Conservative broad-market guard. Daily change is context, not intraday trend."""
