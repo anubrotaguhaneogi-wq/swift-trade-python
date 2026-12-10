@@ -385,15 +385,15 @@ def market_context() -> Dict[str, object]:
 
     if not is_session:
         phase = "CLOSED"
-    if calendar_note == "NSE exchange calendar":
-        message = "আজ NSE ট্রেডিং সেশন নেই।"
-    else:
-        message = (
-            "NSE Calendar যাচাই করা যাচ্ছে না। "
-            "নিরাপত্তার জন্য BUY সিগন্যাল বন্ধ রাখা হয়েছে।"
-            )
+        if calendar_note == "NSE exchange calendar":
+            message = "আজ NSE ট্রেডিং সেশন নেই।"
+         else:
+            message = (
+                "NSE Calendar যাচাই করা যাচ্ছে না। "
+                "নিরাপত্তার জন্য BUY সিগন্যাল বন্ধ রাখা হয়েছে।"
+                )
         
-                    elif t < MARKET_OPEN:
+            elif t < MARKET_OPEN:
         phase = "PREOPEN"
         message = "বাজার খোলেনি"
 
