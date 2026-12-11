@@ -261,7 +261,7 @@ def completed_hourly_candles(
 
 import pandas as pd
 
-from config import EMA_FAST, EMA_SLOW, RSI_PERIOD, VOLUME_MA_PERIOD
+
 
 
 def ema(series: pd.Series, period: int) -> pd.Series:
