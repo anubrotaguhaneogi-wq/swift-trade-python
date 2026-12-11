@@ -305,21 +305,7 @@ from typing import Dict, List, Optional, Tuple
 import pandas as pd
 import streamlit as st
 
-from config import (
-    MIN_DAILY_BARS,
-    MIN_HOURLY_BARS,
-    NIFTY_SYMBOL,
-    RSI_MAX,
-    RSI_MIN,
-    VOLUME_MULTIPLIER,
-)
-from data_engine import (
-    clean_ohlcv,
-    completed_hourly_candles,
-    fetch_interval,
-    now_ist,
-)
-from indicators import add_indicators
+
 
 
 def build_symbol_sector(selected_sectors: List[str], sectors: dict) -> Dict[str, str]:
