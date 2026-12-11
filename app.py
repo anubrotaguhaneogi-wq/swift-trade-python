@@ -1,42 +1,110 @@
-# ============================== PART 1/3 ==============================
-# CONFIGURATION, NSE STOCK UNIVERSE, YAHOO FINANCE DATA ENGINE
+# ============================== 1_config.py ==============================
+# CONFIGURATION, CONSTANTS, SECTOR UNIVERSE
+
+from __future__ import annotations
+
+APP_TITLE = "Swift Trade | Professional Stock Scanner"
+APP_CAPTION = "Educational Multi-Timeframe Quality Filter · Not a Buy Signal"
+
+IST = "Asia/Kolkata"
+
+# EMA periods
+EMA_FAST = 20
+EMA_SLOW = 50
+
+# RSI settings
+RSI_PERIOD = 14
+RSI_MIN = 48
+RSI_MAX = 72
+
+# Volume filter
+VOLUME_MA_PERIOD = 20
+VOLUME_MULTIPLIER = 1.15
+
+# Minimum history required
+MIN_DAILY_BARS = 60
+MIN_HOURLY_BARS = 60
+
+# Yahoo Finance periods
+YF_PERIODS = {
+    "1d": "9mo",
+    "1h": "3mo",
+}
+
+# Nifty for market context
+NIFTY_SYMBOL = "^NSEI"
+
+# Sector universe (curated liquid stocks)
+SECTORS = {
+    "Bank": [
+        "HDFCBANK", "ICICIBANK", "SBIN", "AXISBANK",
+        "KOTAKBANK", "INDUSINDBK", "FEDERALBNK", "BANDHANBNK"
+    ],
+    "IT": [
+        "TCS", "INFY", "HCLTECH", "WIPRO", "TECHM",
+        "LTIM", "PERSISTENT", "COFORGE", "MPHASIS"
+    ],
+    "Auto": [
+        "MARUTI", "M&M", "BAJAJ-AUTO", "EICHERMOT",
+        "HEROMOTOCO", "TVSMOTOR", "ASHOKLEY", "BALKRISIND"
+    ],
+    "Pharma": [
+        "SUNPHARMA", "DRREDDY", "CIPLA", "DIVISLAB",
+        "LUPIN", "AUROPHARMA", "BIOCON", "TORNTPHARM"
+    ],
+    "Energy": [
+        "RELIANCE", "ONGC", "COALINDIA", "NTPC",
+        "POWERGRID", "BPCL", "IOC", "GAIL"
+    ],
+    "FMCG": [
+        "ITC", "HINDUNILVR", "NESTLEIND", "BRITANNIA",
+        "DABUR", "MARICO", "TATACONSUM", "GODREJCP"
+    ],
+    "Metal": [
+        "TATASTEEL", "JSWSTEEL", "HINDALCO", "VEDL",
+        "NMDC", "SAIL", "JINDALSTEL", "NATIONALUM"
+    ],
+    "PSU & Defence": [
+        "BEL", "HAL", "IRFC", "RVNL", "RECLTD",
+        "PFC", "BHEL", "MAZDOCK", "BDL", "COCHINSHIP"
+    ],
+    "Capital Goods & Infra": [
+        "LT", "SIEMENS", "ABB", "HAVELLS", "POLYCAB",
+        "DIXON", "CGPOWER", "KEI"
+    ],
+    "Others": [
+        "ASIANPAINT", "TITAN", "TRENT", "ADANIENT",
+        "ULTRACEMCO", "PIDILITIND", "BERGEPAINT", "PAGEIND"
+    ],
+}
+
+OHLCV = ["Open", "High", "Low", "Close", "Volume"]
+
+# UI Theme colors
+THEME = {
+    "bg": "#0b1420",
+    "card_bg": "#111d2e",
+    "card_border": "#1e334d",
+    "accent": "#00c853",
+    "accent_dim": "#00a844",
+    "text": "#e8f0f8",
+    "text_muted": "#8fa4bc",
+    "danger": "#ff5252",
+    "warning": "#ffb300",
+}
+# ============================== 2_data_engine.py ==============================
+# YAHOO FINANCE DATA ENGINE + CLEANING + IST HANDLING
 
 from __future__ import annotations
 
 import time
-from datetime import datetime
 from typing import Dict, List, Tuple
 
-import numpy as np
 import pandas as pd
 import streamlit as st
 import yfinance as yf
 
-APP_TITLE = "Swift Trade | Simple Stock Filter"
-IST = "Asia/Kolkata"
-
-# This filter displays every stock that passes. No artificial TOP_N limit.
-EMA_FAST = 20
-EMA_SLOW = 50
-
-YF_PERIODS = {
-    "1d": "6mo",
-    "1h": "3mo",
-}
-
-SECTORS = {
-    "Bank": ["HDFCBANK", "ICICIBANK", "SBIN", "AXISBANK", "KOTAKBANK", "INDUSINDBK", "FEDERALBNK"],
-    "IT": ["TCS", "INFY", "HCLTECH", "WIPRO", "TECHM", "LTIM", "PERSISTENT", "COFORGE"],
-    "Auto": ["MARUTI", "M&M", "BAJAJ-AUTO", "EICHERMOT", "HEROMOTOCO", "ASHOKLEY", "TVSMOTOR"],
-    "Pharma": ["SUNPHARMA", "DRREDDY", "CIPLA", "DIVISLAB", "LUPIN", "AUROPHARMA", "BIOCON"],
-    "Energy": ["RELIANCE", "ONGC", "COALINDIA", "NTPC", "POWERGRID", "BPCL", "IOC"],
-    "FMCG": ["ITC", "HINDUNILVR", "NESTLEIND", "BRITANNIA", "DABUR", "MARICO", "TATACONSUM"],
-    "Metal": ["TATASTEEL", "JSWSTEEL", "HINDALCO", "VEDL", "NMDC", "SAIL", "JINDALSTEL"],
-    "PSU & Defence": ["BEL", "HAL", "IRFC", "RVNL", "RECLTD", "PFC", "BHEL", "MAZDOCK", "BDL"],
-    "Others": ["ASIANPAINT", "TITAN", "TRENT", "ADANIENT", "ETERNAL", "PAYTM", "POLYCAB", "DIXON", "LT", "ULTRACEMCO"],
-}
-
-OHLCV = ["Open", "High", "Low", "Close", "Volume"]
+from config import IST, OHLCV, YF_PERIODS
 
 
 def now_ist() -> pd.Timestamp:
@@ -51,7 +119,7 @@ def to_ist_frame(frame: pd.DataFrame) -> pd.DataFrame:
     idx = pd.DatetimeIndex(out.index)
 
     if idx.tz is None:
-        idx = idx.tz_localize(IST)
+        idx = idx.tz_localize("UTC").tz_convert(IST)
     else:
         idx = idx.tz_convert(IST)
 
@@ -68,11 +136,15 @@ def clean_ohlcv(frame: pd.DataFrame) -> pd.DataFrame:
     if isinstance(df.columns, pd.MultiIndex):
         df.columns = df.columns.get_level_values(0)
 
-    if not all(col in df.columns for col in OHLCV):
+    required = [c for c in OHLCV if c in df.columns]
+    if len(required) < 4:
         return pd.DataFrame(columns=OHLCV)
 
-    df = df[OHLCV].apply(pd.to_numeric, errors="coerce")
+    df = df[required].apply(pd.to_numeric, errors="coerce")
     df = df.dropna(subset=["Open", "High", "Low", "Close"])
+
+    if "Volume" not in df.columns:
+        df["Volume"] = 0
     df["Volume"] = df["Volume"].fillna(0).clip(lower=0)
 
     valid = (
@@ -81,9 +153,8 @@ def clean_ohlcv(frame: pd.DataFrame) -> pd.DataFrame:
         & (df["Low"] <= df[["Open", "Close"]].min(axis=1))
         & (df["High"] >= df["Low"])
     )
-
     df = df.loc[valid].copy()
-    df = df[~df.index.duplicated(keep="last")].sort_index()
+    df = df[\~df.index.duplicated(keep="last")].sort_index()
     return df
 
 
@@ -92,9 +163,10 @@ def extract_symbol(raw: pd.DataFrame, ticker: str) -> pd.DataFrame:
         return pd.DataFrame(columns=OHLCV)
 
     if isinstance(raw.columns, pd.MultiIndex):
-        if ticker in raw.columns.get_level_values(-1):
+        levels = raw.columns.get_level_values
+        if ticker in levels(-1):
             part = raw.xs(ticker, axis=1, level=-1, drop_level=True)
-        elif ticker in raw.columns.get_level_values(0):
+        elif ticker in levels(0):
             part = raw.xs(ticker, axis=1, level=0, drop_level=True)
         else:
             return pd.DataFrame(columns=OHLCV)
@@ -105,17 +177,16 @@ def extract_symbol(raw: pd.DataFrame, ticker: str) -> pd.DataFrame:
 
 
 @st.cache_data(ttl=90, show_spinner=False)
-@st.cache_data(ttl=90, show_spinner=False)
 def download_market_data(
     symbols: Tuple[str, ...],
     interval: str,
     period: str,
     cache_bucket: int,
-):
+) -> Dict[str, pd.DataFrame]:
     if not symbols:
         return {}
 
-    tickers = [f"{symbol}.NS" for symbol in symbols]
+    tickers = [f"{s}.NS" if not s.startswith("^") else s for s in symbols]
 
     try:
         raw = yf.download(
@@ -133,9 +204,9 @@ def download_market_data(
         return {"__ERROR__": str(exc)}
 
     if raw is None or raw.empty:
-        return {"__ERROR__": f"No Yahoo Finance data returned for {interval}."}
+        return {"__ERROR__": f"No data returned for interval {interval}"}
 
-    result = {}
+    result: Dict[str, pd.DataFrame] = {}
 
     for symbol, ticker in zip(symbols, tickers):
         try:
@@ -150,14 +221,13 @@ def download_market_data(
     return result
 
 
-def fetch_interval(symbols: List[str], interval: str):
+def fetch_interval(symbols: List[str], interval: str) -> Dict[str, pd.DataFrame]:
     seconds = 86400 if interval == "1d" else 3600
     cache_bucket = int(time.time() // seconds)
-
     return download_market_data(
         tuple(symbols),
         interval,
-        YF_PERIODS[interval],
+        YF_PERIODS.get(interval, "3mo"),
         cache_bucket,
     )
 
@@ -166,7 +236,7 @@ def completed_hourly_candles(
     frame: pd.DataFrame,
     current: pd.Timestamp,
 ) -> pd.DataFrame:
-    """Keep only completed 1H candles within regular NSE market hours."""
+    """Keep only completed 1H candles inside regular NSE session."""
     if frame is None or frame.empty:
         return pd.DataFrame(columns=OHLCV)
 
@@ -183,29 +253,99 @@ def completed_hourly_candles(
     )
 
     return df.loc[in_session & (candle_end <= current)].copy()
+    # ============================== 3_indicators.py ==============================
+# TECHNICAL INDICATORS
+
+from __future__ import annotations
+
+import pandas as pd
+
+from config import EMA_FAST, EMA_SLOW, RSI_PERIOD, VOLUME_MA_PERIOD
 
 
 def ema(series: pd.Series, period: int) -> pd.Series:
-    return series.ewm(
-        span=period,
-        adjust=False,
-        min_periods=period,
-    ).mean()
+    return series.ewm(span=period, adjust=False, min_periods=period).mean()
 
 
-# ============================ END PART 1/3 ============================
-# ============================== PART 2/3 ==============================
-# SIMPLE SCREENING LOGIC: DAILY TREND + COMPLETED 1H TREND
+def rsi(series: pd.Series, period: int = RSI_PERIOD) -> pd.Series:
+    delta = series.diff()
+    gain = delta.clip(lower=0)
+    loss = -delta.clip(upper=0)
+
+    avg_gain = gain.ewm(alpha=1 / period, min_periods=period, adjust=False).mean()
+    avg_loss = loss.ewm(alpha=1 / period, min_periods=period, adjust=False).mean()
+
+    rs = avg_gain / avg_loss.replace(0, 1e-10)
+    return 100 - (100 / (1 + rs))
 
 
-def build_symbol_sector(selected_sectors: List[str]) -> Dict[str, str]:
+def volume_sma(series: pd.Series, period: int = VOLUME_MA_PERIOD) -> pd.Series:
+    return series.rolling(window=period, min_periods=period).mean()
+
+
+def add_indicators(df: pd.DataFrame) -> pd.DataFrame:
+    """Add EMA20, EMA50, RSI, Volume SMA to OHLCV dataframe."""
+    if df is None or df.empty or len(df) < 30:
+        return df
+
+    out = df.copy()
+    out["EMA20"] = ema(out["Close"], EMA_FAST)
+    out["EMA50"] = ema(out["Close"], EMA_SLOW)
+    out["RSI"] = rsi(out["Close"], RSI_PERIOD)
+    out["VolSMA"] = volume_sma(out["Volume"], VOLUME_MA_PERIOD)
+    return out
+    # ============================== 4_scanner_logic.py ==============================
+# SCREENING LOGIC – QUALITY FOCUSED
+
+from __future__ import annotations
+
+from typing import Dict, List, Optional, Tuple
+
+import pandas as pd
+import streamlit as st
+
+from config import (
+    MIN_DAILY_BARS,
+    MIN_HOURLY_BARS,
+    NIFTY_SYMBOL,
+    RSI_MAX,
+    RSI_MIN,
+    VOLUME_MULTIPLIER,
+)
+from data_engine import (
+    clean_ohlcv,
+    completed_hourly_candles,
+    fetch_interval,
+    now_ist,
+)
+from indicators import add_indicators
+
+
+def build_symbol_sector(selected_sectors: List[str], sectors: dict) -> Dict[str, str]:
     mapping = {}
-
     for sector in selected_sectors:
-        for symbol in SECTORS.get(sector, []):
+        for symbol in sectors.get(sector, []):
             mapping.setdefault(symbol, sector)
-
     return mapping
+
+
+def check_nifty_trend(daily_nifty: Optional[pd.DataFrame]) -> Tuple[bool, str]:
+    """Simple market context filter."""
+    if daily_nifty is None or daily_nifty.empty or len(daily_nifty) < 55:
+        return True, "Nifty data unavailable – skipped"
+
+    df = add_indicators(clean_ohlcv(daily_nifty))
+    if df.empty or "EMA20" not in df.columns:
+        return True, "Nifty indicators missing – skipped"
+
+    last = df.iloc[-1]
+    if pd.isna(last["EMA20"]) or pd.isna(last["EMA50"]):
+        return True, "Nifty EMA incomplete – skipped"
+
+    uptrend = last["Close"] > last["EMA20"] > last["EMA50"]
+    if uptrend:
+        return True, "Nifty in uptrend"
+    return False, "Nifty not in clear uptrend"
 
 
 def analyze_stock(
@@ -214,126 +354,127 @@ def analyze_stock(
     daily_raw: pd.DataFrame,
     hourly_raw: pd.DataFrame,
     current: pd.Timestamp,
-):
+    nifty_ok: bool,
+) -> Tuple[Optional[dict], Optional[str]]:
     """
-    Educational stock sieve only.
+    Quality filter (educational only):
 
-    PASS:
-        Daily Close > Daily EMA20 > Daily EMA50
-        AND
-        Latest completed 1H Close > 1H EMA20 > 1H EMA50
-
-    This is NOT a BUY signal and does not calculate entry, stop-loss,
-    target, breakout, volume confirmation, or trade execution.
+    PASS when ALL are true:
+      1. Daily Close > EMA20 > EMA50
+      2. Latest completed 1H Close > EMA20 > EMA50
+      3. 1H RSI between RSI_MIN and RSI_MAX
+      4. Latest 1H Volume > VOLUME_MULTIPLIER × VolSMA
+      5. Nifty context is acceptable
     """
-
     if daily_raw is None or daily_raw.empty:
         return None, "Daily data missing"
-
     if hourly_raw is None or hourly_raw.empty:
         return None, "1H data missing"
 
-    daily = clean_ohlcv(daily_raw).copy()
-
+    daily = clean_ohlcv(daily_raw)
     if daily.empty:
-        return None, "Daily OHLCV data invalid"
+        return None, "Daily OHLCV invalid"
 
+    # Remove today's incomplete daily candle
     daily_index = pd.DatetimeIndex(daily.index)
     if daily_index.tz is not None:
-        daily_index = daily_index.tz_convert(IST).tz_localize(None)
-
+        daily_index = daily_index.tz_convert("Asia/Kolkata").tz_localize(None)
     daily.index = daily_index.normalize()
-
-    # Never use today's still-forming daily candle.
     daily = daily[daily.index.date < current.date()]
 
     hourly = completed_hourly_candles(hourly_raw, current)
 
-    if len(daily) < 55:
-        return None, f"Insufficient daily history: {len(daily)} bars"
+    if len(daily) < MIN_DAILY_BARS:
+        return None, f"Insufficient daily bars: {len(daily)}"
+    if len(hourly) < MIN_HOURLY_BARS:
+        return None, f"Insufficient 1H bars: {len(hourly)}"
 
-    if len(hourly) < 55:
-        return None, f"Insufficient completed 1H history: {len(hourly)} bars"
+    daily = add_indicators(daily)
+    hourly = add_indicators(hourly)
 
-    daily["EMA20"] = ema(daily["Close"], EMA_FAST)
-    daily["EMA50"] = ema(daily["Close"], EMA_SLOW)
+    d = daily.iloc[-1]
+    h = hourly.iloc[-1]
 
-    hourly["EMA20"] = ema(hourly["Close"], EMA_FAST)
-    hourly["EMA50"] = ema(hourly["Close"], EMA_SLOW)
+    # Required columns check
+    needed = ["EMA20", "EMA50", "RSI", "VolSMA", "Close", "Volume"]
+    if any(pd.isna(d.get(c)) for c in ["EMA20", "EMA50", "Close"]):
+        return None, "Daily indicators incomplete"
+    if any(pd.isna(h.get(c)) for c in needed):
+        return None, "1H indicators incomplete"
 
-    daily_last = daily.iloc[-1]
-    hourly_last = hourly.iloc[-1]
+    daily_trend = bool(d["Close"] > d["EMA20"] > d["EMA50"])
+    hourly_trend = bool(h["Close"] > h["EMA20"] > h["EMA50"])
+    rsi_ok = bool(RSI_MIN <= h["RSI"] <= RSI_MAX)
+    vol_ok = bool(h["Volume"] >= h["VolSMA"] * VOLUME_MULTIPLIER)
 
-    daily_pass = bool(
-        daily_last["Close"] > daily_last["EMA20"]
-        and daily_last["EMA20"] > daily_last["EMA50"]
-    )
+    score = sum([daily_trend, hourly_trend, rsi_ok, vol_ok, nifty_ok])
 
-    hourly_pass = bool(
-        hourly_last["Close"] > hourly_last["EMA20"]
-        and hourly_last["EMA20"] > hourly_last["EMA50"]
-    )
+    passed = daily_trend and hourly_trend and rsi_ok and vol_ok and nifty_ok
 
-    passed = daily_pass and hourly_pass
-
-    reasons = [
-        "Daily trend PASS" if daily_pass else "Daily trend FAIL",
-        "1H trend PASS" if hourly_pass else "1H trend FAIL",
-    ]
-
-    score = int(daily_pass) + int(hourly_pass)
+    reasons = []
+    reasons.append("Daily trend ✓" if daily_trend else "Daily trend ✗")
+    reasons.append("1H trend ✓" if hourly_trend else "1H trend ✗")
+    reasons.append(f"RSI {h['RSI']:.1f} ✓" if rsi_ok else f"RSI {h['RSI']:.1f} ✗")
+    reasons.append("Volume ✓" if vol_ok else "Volume ✗")
+    reasons.append("Nifty context ✓" if nifty_ok else "Nifty context ✗")
 
     return {
         "symbol": symbol,
         "sector": sector,
         "status": "PASS" if passed else "FILTERED",
-        "daily_pass": daily_pass,
-        "hourly_pass": hourly_pass,
         "score": score,
-        "price": float(hourly_last["Close"]),
+        "daily_pass": daily_trend,
+        "hourly_pass": hourly_trend,
+        "rsi_pass": rsi_ok,
+        "volume_pass": vol_ok,
+        "nifty_pass": nifty_ok,
+        "price": float(h["Close"]),
         "price_time": hourly.index[-1].strftime("%Y-%m-%d %H:%M"),
-        "daily_close": float(daily_last["Close"]),
-        "daily_ema20": float(daily_last["EMA20"]),
-        "daily_ema50": float(daily_last["EMA50"]),
-        "hourly_ema20": float(hourly_last["EMA20"]),
-        "hourly_ema50": float(hourly_last["EMA50"]),
+        "daily_close": float(d["Close"]),
+        "daily_ema20": float(d["EMA20"]),
+        "daily_ema50": float(d["EMA50"]),
+        "hourly_ema20": float(h["EMA20"]),
+        "hourly_ema50": float(h["EMA50"]),
+        "rsi": float(h["RSI"]),
+        "volume_ratio": float(h["Volume"] / h["VolSMA"]) if h["VolSMA"] > 0 else 0,
         "reason": " | ".join(reasons),
     }, None
 
 
 def scan_market(
     selected_sectors: List[str],
+    sectors: dict,
     force_refresh: bool = False,
 ):
-    mapping = build_symbol_sector(selected_sectors)
+    mapping = build_symbol_sector(selected_sectors, sectors)
     symbols = list(mapping.keys())
 
     if not symbols:
-        return [], [("Universe", "No stocks selected.")], {}
+        return [], [("Universe", "No stocks selected")], {}
 
     if force_refresh:
+        from data_engine import download_market_data
         download_market_data.clear()
 
-    progress = st.progress(0, text="Downloading daily data...")
-    data_by_interval = {}
+    progress = st.progress(0, text="Downloading market data...")
 
-    intervals = ["1d", "1h"]
-
-    for index, interval in enumerate(intervals):
-        data_by_interval[interval] = fetch_interval(symbols, interval)
-
-        progress.progress(
-            int((index + 1) / len(intervals) * 40),
-            text=f"Downloading {interval} data...",
-        )
+    # Fetch stock data
+    all_symbols = symbols + [NIFTY_SYMBOL]
+    data_1d = fetch_interval(all_symbols, "1d")
+    progress.progress(35, text="Downloading hourly data...")
+    data_1h = fetch_interval(symbols, "1h")
 
     current = now_ist()
+    nifty_daily = data_1d.get(NIFTY_SYMBOL)
+    nifty_ok, nifty_msg = check_nifty_trend(nifty_daily)
+
     rows = []
     skipped = []
 
-    for index, symbol in enumerate(symbols):
-        daily = data_by_interval.get("1d", {}).get(symbol)
-        hourly = data_by_interval.get("1h", {}).get(symbol)
+    total = len(symbols)
+    for i, symbol in enumerate(symbols):
+        daily = data_1d.get(symbol)
+        hourly = data_1h.get(symbol)
 
         try:
             row, reason = analyze_stock(
@@ -342,286 +483,403 @@ def scan_market(
                 daily_raw=daily,
                 hourly_raw=hourly,
                 current=current,
+                nifty_ok=nifty_ok,
             )
-
             if row is not None:
                 rows.append(row)
             else:
                 skipped.append((symbol, reason or "Insufficient data"))
-
         except Exception as exc:
-            skipped.append((symbol, f"Analysis error: {exc}"))
+            skipped.append((symbol, f"Error: {exc}"))
 
         progress.progress(
-            40 + int((index + 1) / len(symbols) * 60),
-            text=f"Screening {symbol}...",
+            35 + int((i + 1) / total * 65),
+            text=f"Scanning {symbol}...",
         )
 
     progress.empty()
 
     rows.sort(
-        key=lambda row: (
-            row["status"] != "PASS",
-            -row["score"],
-            row["symbol"],
+        key=lambda r: (
+            r["status"] != "PASS",
+            -r["score"],
+            r["symbol"],
         )
     )
 
-    passed = [row for row in rows if row["status"] == "PASS"]
+    passed = [r for r in rows if r["status"] == "PASS"]
 
     return passed, skipped, {
         "rows": rows,
         "scan_time": current,
+        "nifty_msg": nifty_msg,
+        "nifty_ok": nifty_ok,
     }
+    # ============================== 5_ui_components.py ==============================
+# UI COMPONENTS + PROFESSIONAL STYLING
+
+from __future__ import annotations
+
+import streamlit as st
+
+from config import THEME
 
 
-# ============================ END PART 2/3 ============================
-# ============================== PART 3/3 ==============================
-# STREAMLIT DASHBOARD, RESULTS, TABLES, CSV EXPORT
+def inject_custom_css():
+    st.markdown(
+        f"""
+        <style>
+        .stApp {{
+            background-color: {THEME['bg']};
+            color: {THEME['text']};
+        }}
+        .main-header {{
+            font-size: 1.85rem;
+            font-weight: 700;
+            color: {THEME['text']};
+            margin-bottom: 0.2rem;
+        }}
+        .sub-header {{
+            color: {THEME['text_muted']};
+            font-size: 0.92rem;
+            margin-bottom: 1.2rem;
+        }}
+        .metric-card {{
+            background: {THEME['card_bg']};
+            border: 1px solid {THEME['card_border']};
+            border-radius: 12px;
+            padding: 16px 18px;
+            text-align: center;
+        }}
+        .metric-value {{
+            font-size: 1.6rem;
+            font-weight: 700;
+            color: {THEME['text']};
+        }}
+        .metric-label {{
+            font-size: 0.8rem;
+            color: {THEME['text_muted']};
+            margin-top: 4px;
+        }}
+        .pass-card {{
+            background: {THEME['card_bg']};
+            border: 1px solid {THEME['card_border']};
+            border-left: 5px solid {THEME['accent']};
+            border-radius: 12px;
+            padding: 16px 18px;
+            margin-bottom: 14px;
+        }}
+        .symbol-name {{
+            font-size: 1.25rem;
+            font-weight: 700;
+            color: {THEME['text']};
+        }}
+        .sector-tag {{
+            font-size: 0.78rem;
+            color: {THEME['text_muted']};
+        }}
+        .price-tag {{
+            font-size: 1.15rem;
+            font-weight: 600;
+            color: {THEME['text']};
+        }}
+        .pass-badge {{
+            display: inline-block;
+            background: rgba(0, 200, 83, 0.15);
+            color: {THEME['accent']};
+            font-weight: 700;
+            font-size: 0.82rem;
+            padding: 3px 10px;
+            border-radius: 6px;
+            margin: 8px 0;
+        }}
+        .detail-row {{
+            font-size: 0.84rem;
+            color: {THEME['text_muted']};
+            margin-top: 6px;
+        }}
+        .reason-text {{
+            font-size: 0.82rem;
+            color: #b0c4d8;
+            margin-top: 8px;
+        }}
+        div[data-testid="stMetricValue"] {{
+            color: {THEME['text']};
+        }}
+        </style>
+        """,
+        unsafe_allow_html=True,
+    )
+
+
+def render_header():
+    st.markdown(f'<div class="main-header">📈 {st.session_state.get("app_title", "Swift Trade Scanner")}</div>', unsafe_allow_html=True)
+    st.markdown(
+        '<div class="sub-header">Educational Quality Filter · Daily + 1H Trend + RSI + Volume · Not Financial Advice</div>',
+        unsafe_allow_html=True,
+    )
+
+
+def render_metrics(analyzed: int, passed: int, filtered: int):
+    c1, c2, c3 = st.columns(3)
+    with c1:
+        st.markdown(
+            f"""
+            <div class="metric-card">
+                <div class="metric-value">{analyzed}</div>
+                <div class="metric-label">Analyzed</div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+    with c2:
+        st.markdown(
+            f"""
+            <div class="metric-card">
+                <div class="metric-value" style="color:{THEME['accent']}">{passed}</div>
+                <div class="metric-label">Quality Pass</div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+    with c3:
+        st.markdown(
+            f"""
+            <div class="metric-card">
+                <div class="metric-value">{filtered}</div>
+                <div class="metric-label">Filtered Out</div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
 
 
 def render_stock_card(row: dict, rank: int):
     st.markdown(
         f"""
-        <div style="
-            border:1px solid #29415c;
-            border-left:5px solid #00c853;
-            border-radius:12px;
-            padding:14px;
-            margin-bottom:12px;
-            background:#101d2d;
-        ">
-          <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;">
-            <div>
-              <span style="color:#9fb3c8;">#{rank}</span>
-              <b style="font-size:1.15rem;color:#fff;">{row['symbol']}</b>
-              <div style="color:#91a4b8;font-size:.78rem;">{row['sector']}</div>
+        <div class="pass-card">
+            <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:8px;">
+                <div>
+                    <span style="color:{THEME['text_muted']};font-size:0.85rem;">#{rank}</span>
+                    <span class="symbol-name"> {row['symbol']}</span>
+                    <div class="sector-tag">{row['sector']}</div>
+                </div>
+                <div style="text-align:right;">
+                    <div class="price-tag">₹{row['price']:,.2f}</div>
+                    <div style="font-size:0.75rem;color:{THEME['text_muted']};">
+                        {row['price_time']} IST
+                    </div>
+                </div>
             </div>
-            <div style="text-align:right;">
-              <b style="font-size:1.1rem;color:#fff;">₹{row['price']:,.2f}</b>
-              <div style="font-size:.78rem;color:#9fb3c8;">
-                Last completed 1H candle: {row['price_time']} IST
-              </div>
+
+            <div class="pass-badge">QUALITY PASS · Score {row['score']}/5</div>
+
+            <div class="detail-row">
+                Daily EMA20: ₹{row['daily_ema20']:,.2f} &nbsp;·&nbsp;
+                Daily EMA50: ₹{row['daily_ema50']:,.2f}
             </div>
-          </div>
-
-          <div style="margin:10px 0;color:#00c853;font-weight:800;">PASS</div>
-
-          <div style="display:flex;gap:12px;flex-wrap:wrap;font-size:.85rem;color:#dce6f0;">
-            <span>Daily trend: PASS</span>
-            <span>1H trend: PASS</span>
-          </div>
-
-          <div style="margin-top:9px;color:#b7c7d8;font-size:.78rem;">
-            Daily EMA20: ₹{row['daily_ema20']:,.2f}
-            · Daily EMA50: ₹{row['daily_ema50']:,.2f}
-          </div>
-          <div style="margin-top:5px;color:#b7c7d8;font-size:.78rem;">
-            1H EMA20: ₹{row['hourly_ema20']:,.2f}
-            · 1H EMA50: ₹{row['hourly_ema50']:,.2f}
-          </div>
-          <div style="margin-top:7px;color:#e0e8f0;font-size:.82rem;">
-            {row['reason']}
-          </div>
+            <div class="detail-row">
+                1H EMA20: ₹{row['hourly_ema20']:,.2f} &nbsp;·&nbsp;
+                1H EMA50: ₹{row['hourly_ema50']:,.2f} &nbsp;·&nbsp;
+                RSI: {row['rsi']:.1f} &nbsp;·&nbsp;
+                Vol × {row['volume_ratio']:.2f}
+            </div>
+            <div class="reason-text">{row['reason']}</div>
         </div>
         """,
         unsafe_allow_html=True,
     )
 
 
-def main():
-    st.set_page_config(
-        page_title=APP_TITLE,
-        page_icon="📈",
-        layout="wide",
-    )
-
-    st.title("📈 Swift Trade | Simple Stock Filter")
+def render_disclaimer():
+    st.markdown("---")
     st.caption(
-        "Educational stock sieve · Daily EMA20/EMA50 + "
-        "1H EMA20/EMA50 · Shortlisting only"
+        "⚠️ DISCLAIMER: This is an educational screening tool only. "
+        "A PASS result means the stock currently meets the defined technical conditions. "
+        "It is NOT a buy recommendation, entry signal, or guarantee of future performance. "
+        "Always do your own research and risk management. Past patterns do not guarantee future results. "
+        "Data is sourced from Yahoo Finance and may be delayed or incomplete."
+)
+    # ============================== 6_app.py ==============================
+# MAIN STREAMLIT APPLICATION
+
+from __future__ import annotations
+
+import pandas as pd
+import streamlit as st
+
+from config import APP_TITLE, APP_CAPTION, SECTORS
+from scanner_logic import scan_market
+from ui_components import (
+    inject_custom_css,
+    render_disclaimer,
+    render_header,
+    render_metrics,
+    render_stock_card,
+)
+
+st.set_page_config(
+    page_title=APP_TITLE,
+    page_icon="📈",
+    layout="wide",
+    initial_sidebar_state="expanded",
+)
+
+inject_custom_css()
+st.session_state["app_title"] = APP_TITLE
+
+# Sidebar
+with st.sidebar:
+    st.markdown("### Scanner Settings")
+    selected_sectors = st.multiselect(
+        "Select Sectors",
+        options=list(SECTORS.keys()),
+        default=list(SECTORS.keys()),
     )
 
-    with st.sidebar:
-        st.subheader("Scanner Settings")
+    auto_refresh = st.toggle("Auto Refresh (2 min)", value=False)
+    show_all = st.toggle("Show All Screened Stocks", value=False)
 
-        selected_sectors = st.multiselect(
-            "Select sectors",
-            list(SECTORS.keys()),
-            default=list(SECTORS.keys()),
-        )
+    run_btn = st.button("🚀 RUN SCAN", type="primary", use_container_width=True)
 
-        auto_refresh = st.toggle(
-            "Auto refresh (2 minutes)",
-            value=False,
-        )
+    st.markdown("---")
+    st.caption(
+        "Data: Yahoo Finance (may be delayed).\n"
+        "This tool is for educational purposes only."
+    )
 
-        show_all = st.toggle(
-            "Show all screened stocks",
-            value=True,
-        )
+# Auto refresh handling
+if auto_refresh:
+    try:
+        from streamlit_autorefresh import st_autorefresh
+        st_autorefresh(interval=120_000, key="scanner_refresh")
+        run_btn = True
+    except ImportError:
+        st.sidebar.warning("Install streamlit-autorefresh for auto refresh.")
 
-        run_button = st.button(
-            "🚀 RUN SCAN",
-            type="primary",
-            use_container_width=True,
-        )
+# Session state
+if "scan_result" not in st.session_state:
+    st.session_state["scan_result"] = None
 
-        st.caption(
-            "Yahoo Finance data can be delayed or incomplete. "
-            "This filter is not a broker feed or execution system."
-        )
-
-    if auto_refresh:
-        try:
-            from streamlit_autorefresh import st_autorefresh
-            st_autorefresh(
-                interval=120_000,
-                key="simple_filter_refresh",
-            )
-            run_button = True
-        except ImportError:
-            st.warning(
-                "Auto refresh is unavailable. Install "
-                "streamlit-autorefresh to enable it."
-            )
-
-    if "simple_filter_result" not in st.session_state:
-        st.session_state["simple_filter_result"] = None
-
-    if run_button or st.session_state["simple_filter_result"] is None:
+# Run scan
+if run_btn or st.session_state["scan_result"] is None:
+    with st.spinner("Scanning market..."):
         passed, skipped, meta = scan_market(
-            selected_sectors,
-            force_refresh=run_button,
+            selected_sectors=selected_sectors,
+            sectors=SECTORS,
+            force_refresh=run_btn,
         )
-
-        st.session_state["simple_filter_result"] = {
+        st.session_state["scan_result"] = {
             "passed": passed,
             "skipped": skipped,
             "meta": meta,
         }
 
-    result = st.session_state["simple_filter_result"]
-    all_rows = result["meta"].get("rows", [])
-    passed = result["passed"]
+result = st.session_state["scan_result"]
+all_rows = result["meta"].get("rows", [])
+passed = result["passed"]
+skipped = result["skipped"]
 
-    total_passed = sum(
-        row["status"] == "PASS" for row in all_rows
+total_pass = sum(1 for r in all_rows if r["status"] == "PASS")
+total_filtered = len(all_rows) - total_pass
+
+# Header + Metrics
+render_header()
+render_metrics(len(all_rows), total_pass, total_filtered)
+
+scan_time = result["meta"].get("scan_time")
+nifty_msg = result["meta"].get("nifty_msg", "")
+if scan_time is not None:
+    st.caption(
+        f"Scan time: {scan_time.strftime('%d-%m-%Y %H:%M:%S')} IST  ·  "
+        f"Market context: {nifty_msg}"
     )
-    total_filtered = sum(
-        row["status"] == "FILTERED" for row in all_rows
+
+st.markdown("---")
+
+# Passed stocks
+if passed:
+    st.subheader(f"{len(passed)} High-Quality Pass")
+    for rank, row in enumerate(passed, start=1):
+        render_stock_card(row, rank)
+else:
+    st.info(
+        "No stocks passed all quality filters in this scan. "
+        "This is normal — the filters are intentionally strict."
     )
 
-    st.markdown("---")
+# All screened table
+if show_all and all_rows:
+    st.subheader("All Screened Stocks")
+    table = [
+        {
+            "Symbol": r["symbol"],
+            "Sector": r["sector"],
+            "Result": r["status"],
+            "Score": f"{r['score']}/5",
+            "Price": r["price"],
+            "RSI": round(r["rsi"], 1),
+            "Vol Ratio": round(r["volume_ratio"], 2),
+            "Daily": "PASS" if r["daily_pass"] else "FAIL",
+            "1H": "PASS" if r["hourly_pass"] else "FAIL",
+            "Reason": r["reason"],
+        }
+        for r in all_rows
+    ]
+    st.dataframe(pd.DataFrame(table), use_container_width=True, hide_index=True)
 
-    col1, col2, col3 = st.columns(3)
-    col1.metric("Analyzed", len(all_rows))
-    col2.metric("Passed", total_passed)
-    col3.metric("Filtered out", total_filtered)
-
-    scan_time = result["meta"].get("scan_time")
-    if scan_time is not None:
-        st.caption(
-            f"Scan time: {scan_time.strftime('%d-%m-%Y %H:%M:%S')} IST "
-            "· Data source: Yahoo Finance"
-        )
-
-    if passed:
-        st.subheader(f"{len(passed)} Stocks Passed the Filter")
-
-        for rank, row in enumerate(passed, start=1):
-            render_stock_card(row, rank)
-    else:
-        st.warning(
-            "No stocks passed both trend conditions in this scan. "
-            "Do not weaken the filter just to force results."
-        )
-
-    if show_all and all_rows:
-        st.subheader("All Screened Stocks")
-
-        table_rows = [
+# Export buttons
+if all_rows:
+    export_df = pd.DataFrame(
+        [
             {
-                "Symbol": row["symbol"],
-                "Sector": row["sector"],
-                "Result": row["status"],
-                "Price (last completed 1H)": row["price"],
-                "Daily Trend": "PASS" if row["daily_pass"] else "FAIL",
-                "1H Trend": "PASS" if row["hourly_pass"] else "FAIL",
-                "Score": f"{row['score']}/2",
-                "Reason": row["reason"],
+                "Symbol": r["symbol"],
+                "Sector": r["sector"],
+                "Status": r["status"],
+                "Score": r["score"],
+                "Price": r["price"],
+                "RSI": r["rsi"],
+                "Volume_Ratio": r["volume_ratio"],
+                "Daily_Pass": r["daily_pass"],
+                "Hourly_Pass": r["hourly_pass"],
+                "RSI_Pass": r["rsi_pass"],
+                "Volume_Pass": r["volume_pass"],
+                "Daily_EMA20": r["daily_ema20"],
+                "Daily_EMA50": r["daily_ema50"],
+                "Hourly_EMA20": r["hourly_ema20"],
+                "Hourly_EMA50": r["hourly_ema50"],
+                "Reason": r["reason"],
             }
-            for row in all_rows
+            for r in all_rows
         ]
+    )
 
+    col_a, col_b = st.columns(2)
+    with col_a:
+        st.download_button(
+            "📥 Download CSV",
+            export_df.to_csv(index=False).encode("utf-8-sig"),
+            file_name="swift_trade_quality_scan.csv",
+            mime="text/csv",
+            use_container_width=True,
+        )
+    with col_b:
+        watchlist = "\n".join(f"NSE:{r['symbol']}" for r in passed)
+        st.download_button(
+            "📥 TradingView Watchlist",
+            watchlist,
+            file_name="swift_trade_watchlist.txt",
+            mime="text/plain",
+            use_container_width=True,
+        )
+
+# Skipped
+if skipped:
+    with st.expander(f"Skipped Symbols ({len(skipped)})"):
         st.dataframe(
-            pd.DataFrame(table_rows),
+            pd.DataFrame(skipped, columns=["Symbol", "Reason"]),
             use_container_width=True,
             hide_index=True,
         )
 
-    if all_rows:
-        export_rows = [
-            {
-                "Symbol": row["symbol"],
-                "Sector": row["sector"],
-                "Result": row["status"],
-                "Price": row["price"],
-                "Daily_Pass": row["daily_pass"],
-                "Hourly_Pass": row["hourly_pass"],
-                "Daily_EMA20": row["daily_ema20"],
-                "Daily_EMA50": row["daily_ema50"],
-                "Hourly_EMA20": row["hourly_ema20"],
-                "Hourly_EMA50": row["hourly_ema50"],
-                "Score": row["score"],
-                "Reason": row["reason"],
-            }
-            for row in all_rows
-        ]
-
-        export_df = pd.DataFrame(export_rows)
-
-        st.download_button(
-            "Download CSV",
-            export_df.to_csv(index=False).encode("utf-8-sig"),
-            file_name="swift_trade_simple_filter.csv",
-            mime="text/csv",
-        )
-
-        watchlist = "\n".join(
-            f"NSE:{row['symbol']}" for row in passed
-        )
-
-        st.download_button(
-            "Download TradingView Watchlist",
-            watchlist,
-            file_name="swift_trade_simple_filter_watchlist.txt",
-            mime="text/plain",
-        )
-
-    if result["skipped"]:
-        with st.expander(
-            f"Skipped symbols ({len(result['skipped'])})"
-        ):
-            st.dataframe(
-                pd.DataFrame(
-                    result["skipped"],
-                    columns=["Symbol", "Reason"],
-                ),
-                use_container_width=True,
-                hide_index=True,
-            )
-
-    st.markdown("---")
-    st.caption(
-        "PASS means only that the stock meets both trend filters. "
-        "It is not a BUY signal, investment recommendation, "
-        "entry trigger, or trade execution instruction."
-    )
-
-
-if __name__ == "__main__":
-    main()
-
-
-# ============================ END PART 3/3 ============================
+render_disclaimer()
