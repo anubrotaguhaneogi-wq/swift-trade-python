@@ -410,7 +410,7 @@ def analyze_stock(
 
     score = sum([daily_trend, hourly_trend, rsi_ok, vol_ok, nifty_ok])
 
-    passed = daily_trend and hourly_trend and rsi_ok and vol_ok and nifty_ok
+    passed = score >= 4
 
     reasons = []
     reasons.append("Daily trend ✓" if daily_trend else "Daily trend ✗")
