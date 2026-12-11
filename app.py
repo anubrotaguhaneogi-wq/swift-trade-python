@@ -95,7 +95,7 @@ THEME = {
 # ============================== 2_data_engine.py ==============================
 # YAHOO FINANCE DATA ENGINE + CLEANING + IST HANDLING
 
-from __future__ import annotations
+
 
 import time
 from typing import Dict, List, Tuple
@@ -257,7 +257,7 @@ def completed_hourly_candles(
     # ============================== 3_indicators.py ==============================
 # TECHNICAL INDICATORS
 
-from __future__ import annotations
+
 
 import pandas as pd
 
@@ -298,7 +298,7 @@ def add_indicators(df: pd.DataFrame) -> pd.DataFrame:
     # ============================== 4_scanner_logic.py ==============================
 # SCREENING LOGIC – QUALITY FOCUSED
 
-from __future__ import annotations
+
 
 from typing import Dict, List, Optional, Tuple
 
@@ -519,7 +519,7 @@ def scan_market(
     # ============================== 5_ui_components.py ==============================
 # UI COMPONENTS + PROFESSIONAL STYLING
 
-from __future__ import annotations
+
 
 import streamlit as st
 
@@ -704,7 +704,7 @@ def render_disclaimer():
     # ============================== 6_app.py ==============================
 # MAIN STREAMLIT APPLICATION
 
-from __future__ import annotations
+
 
 import pandas as pd
 import streamlit as st
