@@ -154,7 +154,8 @@ def clean_ohlcv(frame: pd.DataFrame) -> pd.DataFrame:
         & (df["High"] >= df["Low"])
     )
     df = df.loc[valid].copy()
-    df = df[\~df.index.duplicated(keep="last")].sort_index()
+        df = df[~df.index.duplicated(keep="last")].sort_index()
+    
     return df
 
 
