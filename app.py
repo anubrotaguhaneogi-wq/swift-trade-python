@@ -1,86 +1,94 @@
-# ============================== 1_config.py ==============================
-# CONFIGURATION, CONSTANTS, SECTOR UNIVERSE
+# ============================================================
+# SWIFT TRADE - SINGLE FILE EDITION
+# Paste PART 1, PART 2, and PART 3 in order into app.py.
+# This version keeps the existing Daily + 1H quality-filter logic.
+# ============================================================
+
+# ========================= PART 1/3 =========================
+# IMPORTS, CONFIGURATION, DATA ENGINE, INDICATORS
 
 from __future__ import annotations
+
+import time
+from typing import Dict, List, Optional, Tuple
+
+import pandas as pd
+import streamlit as st
+import yfinance as yf
+
+
+# ------------------------- CONFIG ----------------------------
 
 APP_TITLE = "Swift Trade | Professional Stock Scanner"
 APP_CAPTION = "Educational Multi-Timeframe Quality Filter · Not a Buy Signal"
 
 IST = "Asia/Kolkata"
 
-# EMA periods
 EMA_FAST = 20
 EMA_SLOW = 50
 
-# RSI settings
 RSI_PERIOD = 14
 RSI_MIN = 48
 RSI_MAX = 72
 
-# Volume filter
 VOLUME_MA_PERIOD = 20
 VOLUME_MULTIPLIER = 1.15
 
-# Minimum history required
 MIN_DAILY_BARS = 60
 MIN_HOURLY_BARS = 60
 
-# Yahoo Finance periods
 YF_PERIODS = {
     "1d": "9mo",
     "1h": "3mo",
 }
 
-# Nifty for market context
 NIFTY_SYMBOL = "^NSEI"
 
-# Sector universe (curated liquid stocks)
 SECTORS = {
     "Bank": [
         "HDFCBANK", "ICICIBANK", "SBIN", "AXISBANK",
-        "KOTAKBANK", "INDUSINDBK", "FEDERALBNK", "BANDHANBNK"
+        "KOTAKBANK", "INDUSINDBK", "FEDERALBNK", "BANDHANBNK",
     ],
     "IT": [
         "TCS", "INFY", "HCLTECH", "WIPRO", "TECHM",
-        "LTIM", "PERSISTENT", "COFORGE", "MPHASIS"
+        "LTIM", "PERSISTENT", "COFORGE", "MPHASIS",
     ],
     "Auto": [
         "MARUTI", "M&M", "BAJAJ-AUTO", "EICHERMOT",
-        "HEROMOTOCO", "TVSMOTOR", "ASHOKLEY", "BALKRISIND"
+        "HEROMOTOCO", "TVSMOTOR", "ASHOKLEY", "BALKRISIND",
     ],
     "Pharma": [
         "SUNPHARMA", "DRREDDY", "CIPLA", "DIVISLAB",
-        "LUPIN", "AUROPHARMA", "BIOCON", "TORNTPHARM"
+        "LUPIN", "AUROPHARMA", "BIOCON", "TORNTPHARM",
     ],
     "Energy": [
         "RELIANCE", "ONGC", "COALINDIA", "NTPC",
-        "POWERGRID", "BPCL", "IOC", "GAIL"
+        "POWERGRID", "BPCL", "IOC", "GAIL",
     ],
     "FMCG": [
         "ITC", "HINDUNILVR", "NESTLEIND", "BRITANNIA",
-        "DABUR", "MARICO", "TATACONSUM", "GODREJCP"
+        "DABUR", "MARICO", "TATACONSUM", "GODREJCP",
     ],
     "Metal": [
         "TATASTEEL", "JSWSTEEL", "HINDALCO", "VEDL",
-        "NMDC", "SAIL", "JINDALSTEL", "NATIONALUM"
+        "NMDC", "SAIL", "JINDALSTEL", "NATIONALUM",
     ],
     "PSU & Defence": [
         "BEL", "HAL", "IRFC", "RVNL", "RECLTD",
-        "PFC", "BHEL", "MAZDOCK", "BDL", "COCHINSHIP"
+        "PFC", "BHEL", "MAZDOCK", "BDL", "COCHINSHIP",
     ],
     "Capital Goods & Infra": [
         "LT", "SIEMENS", "ABB", "HAVELLS", "POLYCAB",
-        "DIXON", "CGPOWER", "KEI"
+        "DIXON", "CGPOWER", "KEI",
     ],
     "Others": [
         "ASIANPAINT", "TITAN", "TRENT", "ADANIENT",
-        "ULTRACEMCO", "PIDILITIND", "BERGEPAINT", "PAGEIND"
+        "ULTRACEMCO", "PIDILITIND", "BERGEPAINT", "PAGEIND",
     ],
 }
 
 OHLCV = ["Open", "High", "Low", "Close", "Volume"]
 
-# UI Theme colors
 THEME = {
     "bg": "#0b1420",
     "card_bg": "#111d2e",
@@ -92,26 +100,17 @@ THEME = {
     "danger": "#ff5252",
     "warning": "#ffb300",
 }
-# ============================== 2_data_engine.py ==============================
-# YAHOO FINANCE DATA ENGINE + CLEANING + IST HANDLING
 
 
-
-import time
-from typing import Dict, List, Tuple
-
-import pandas as pd
-import streamlit as st
-import yfinance as yf
-
-
-
+# ---------------------- DATA ENGINE --------------------------
 
 def now_ist() -> pd.Timestamp:
+    """Return current time in India Standard Time."""
     return pd.Timestamp.now(tz=IST)
 
 
 def to_ist_frame(frame: pd.DataFrame) -> pd.DataFrame:
+    """Convert an intraday dataframe index to IST."""
     if frame is None or frame.empty:
         return pd.DataFrame(columns=OHLCV)
 
@@ -119,6 +118,7 @@ def to_ist_frame(frame: pd.DataFrame) -> pd.DataFrame:
     idx = pd.DatetimeIndex(out.index)
 
     if idx.tz is None:
+        # Yahoo intraday timestamps are expected to represent UTC if naive.
         idx = idx.tz_localize("UTC").tz_convert(IST)
     else:
         idx = idx.tz_convert(IST)
@@ -128,6 +128,7 @@ def to_ist_frame(frame: pd.DataFrame) -> pd.DataFrame:
 
 
 def clean_ohlcv(frame: pd.DataFrame) -> pd.DataFrame:
+    """Validate and clean OHLCV rows without changing their timestamps."""
     if frame is None or frame.empty:
         return pd.DataFrame(columns=OHLCV)
 
@@ -136,7 +137,7 @@ def clean_ohlcv(frame: pd.DataFrame) -> pd.DataFrame:
     if isinstance(df.columns, pd.MultiIndex):
         df.columns = df.columns.get_level_values(0)
 
-    required = [c for c in OHLCV if c in df.columns]
+    required = [col for col in OHLCV if col in df.columns]
     if len(required) < 4:
         return pd.DataFrame(columns=OHLCV)
 
@@ -145,6 +146,7 @@ def clean_ohlcv(frame: pd.DataFrame) -> pd.DataFrame:
 
     if "Volume" not in df.columns:
         df["Volume"] = 0
+
     df["Volume"] = df["Volume"].fillna(0).clip(lower=0)
 
     valid = (
@@ -153,18 +155,20 @@ def clean_ohlcv(frame: pd.DataFrame) -> pd.DataFrame:
         & (df["Low"] <= df[["Open", "Close"]].min(axis=1))
         & (df["High"] >= df["Low"])
     )
+
     df = df.loc[valid].copy()
     df = df[~df.index.duplicated(keep="last")].sort_index()
-    
     return df
 
 
 def extract_symbol(raw: pd.DataFrame, ticker: str) -> pd.DataFrame:
+    """Extract one ticker from yfinance's single- or multi-ticker result."""
     if raw is None or raw.empty:
         return pd.DataFrame(columns=OHLCV)
 
     if isinstance(raw.columns, pd.MultiIndex):
         levels = raw.columns.get_level_values
+
         if ticker in levels(-1):
             part = raw.xs(ticker, axis=1, level=-1, drop_level=True)
         elif ticker in levels(0):
@@ -184,10 +188,14 @@ def download_market_data(
     period: str,
     cache_bucket: int,
 ) -> Dict[str, pd.DataFrame]:
+    """Download market data and return a dictionary keyed by NSE symbol."""
     if not symbols:
         return {}
 
-    tickers = [f"{s}.NS" if not s.startswith("^") else s for s in symbols]
+    tickers = [
+        f"{symbol}.NS" if not symbol.startswith("^") else symbol
+        for symbol in symbols
+    ]
 
     try:
         raw = yf.download(
@@ -222,9 +230,14 @@ def download_market_data(
     return result
 
 
-def fetch_interval(symbols: List[str], interval: str) -> Dict[str, pd.DataFrame]:
+def fetch_interval(
+    symbols: List[str],
+    interval: str,
+) -> Dict[str, pd.DataFrame]:
+    """Fetch an interval with a time bucket in the cache key."""
     seconds = 86400 if interval == "1d" else 3600
     cache_bucket = int(time.time() // seconds)
+
     return download_market_data(
         tuple(symbols),
         interval,
@@ -237,7 +250,7 @@ def completed_hourly_candles(
     frame: pd.DataFrame,
     current: pd.Timestamp,
 ) -> pd.DataFrame:
-    """Keep only completed 1H candles inside regular NSE session."""
+    """Keep only completed 1H candles within the regular NSE session."""
     if frame is None or frame.empty:
         return pd.DataFrame(columns=OHLCV)
 
@@ -248,24 +261,23 @@ def completed_hourly_candles(
     session_close = idx.normalize() + pd.Timedelta(hours=15, minutes=30)
 
     in_session = (idx >= session_open) & (idx < session_close)
+
     candle_end = idx + pd.Timedelta(hours=1)
     candle_end = pd.DatetimeIndex(
         [min(end, close) for end, close in zip(candle_end, session_close)]
     )
 
     return df.loc[in_session & (candle_end <= current)].copy()
-    # ============================== 3_indicators.py ==============================
-# TECHNICAL INDICATORS
 
 
-
-import pandas as pd
-
-
-
+# ---------------------- INDICATORS ---------------------------
 
 def ema(series: pd.Series, period: int) -> pd.Series:
-    return series.ewm(span=period, adjust=False, min_periods=period).mean()
+    return series.ewm(
+        span=period,
+        adjust=False,
+        min_periods=period,
+    ).mean()
 
 
 def rsi(series: pd.Series, period: int = RSI_PERIOD) -> pd.Series:
@@ -273,19 +285,34 @@ def rsi(series: pd.Series, period: int = RSI_PERIOD) -> pd.Series:
     gain = delta.clip(lower=0)
     loss = -delta.clip(upper=0)
 
-    avg_gain = gain.ewm(alpha=1 / period, min_periods=period, adjust=False).mean()
-    avg_loss = loss.ewm(alpha=1 / period, min_periods=period, adjust=False).mean()
+    avg_gain = gain.ewm(
+        alpha=1 / period,
+        min_periods=period,
+        adjust=False,
+    ).mean()
+
+    avg_loss = loss.ewm(
+        alpha=1 / period,
+        min_periods=period,
+        adjust=False,
+    ).mean()
 
     rs = avg_gain / avg_loss.replace(0, 1e-10)
     return 100 - (100 / (1 + rs))
 
 
-def volume_sma(series: pd.Series, period: int = VOLUME_MA_PERIOD) -> pd.Series:
-    return series.rolling(window=period, min_periods=period).mean()
+def volume_sma(
+    series: pd.Series,
+    period: int = VOLUME_MA_PERIOD,
+) -> pd.Series:
+    return series.rolling(
+        window=period,
+        min_periods=period,
+    ).mean()
 
 
 def add_indicators(df: pd.DataFrame) -> pd.DataFrame:
-    """Add EMA20, EMA50, RSI, Volume SMA to OHLCV dataframe."""
+    """Add EMA20, EMA50, RSI and Volume SMA columns."""
     if df is None or df.empty or len(df) < 30:
         return df
 
@@ -295,43 +322,44 @@ def add_indicators(df: pd.DataFrame) -> pd.DataFrame:
     out["RSI"] = rsi(out["Close"], RSI_PERIOD)
     out["VolSMA"] = volume_sma(out["Volume"], VOLUME_MA_PERIOD)
     return out
-    # ============================== 4_scanner_logic.py ==============================
-# SCREENING LOGIC – QUALITY FOCUSED
+# ========================= PART 2/3 =========================
+# SCANNER LOGIC
 
+def build_symbol_sector(
+    selected_sectors: List[str],
+    sectors: dict,
+) -> Dict[str, str]:
+    mapping: Dict[str, str] = {}
 
-
-from typing import Dict, List, Optional, Tuple
-
-import pandas as pd
-import streamlit as st
-
-
-
-
-def build_symbol_sector(selected_sectors: List[str], sectors: dict) -> Dict[str, str]:
-    mapping = {}
     for sector in selected_sectors:
         for symbol in sectors.get(sector, []):
             mapping.setdefault(symbol, sector)
+
     return mapping
 
 
-def check_nifty_trend(daily_nifty: Optional[pd.DataFrame]) -> Tuple[bool, str]:
-    """Simple market context filter."""
+def check_nifty_trend(
+    daily_nifty: Optional[pd.DataFrame],
+) -> Tuple[bool, str]:
+    """Return the broad-market trend status."""
     if daily_nifty is None or daily_nifty.empty or len(daily_nifty) < 55:
-        return True, "Nifty data unavailable – skipped"
+        return True, "Nifty data unavailable – filter skipped"
 
     df = add_indicators(clean_ohlcv(daily_nifty))
-    if df.empty or "EMA20" not in df.columns:
-        return True, "Nifty indicators missing – skipped"
+
+    if df is None or df.empty or "EMA20" not in df.columns:
+        return True, "Nifty indicators missing – filter skipped"
 
     last = df.iloc[-1]
+
     if pd.isna(last["EMA20"]) or pd.isna(last["EMA50"]):
-        return True, "Nifty EMA incomplete – skipped"
+        return True, "Nifty EMA incomplete – filter skipped"
 
     uptrend = last["Close"] > last["EMA20"] > last["EMA50"]
+
     if uptrend:
         return True, "Nifty in uptrend"
+
     return False, "Nifty not in clear uptrend"
 
 
@@ -344,28 +372,35 @@ def analyze_stock(
     nifty_ok: bool,
 ) -> Tuple[Optional[dict], Optional[str]]:
     """
-    Quality filter (educational only):
+    Existing quality-filter rules are intentionally preserved.
 
-    PASS when ALL are true:
-      1. Daily Close > EMA20 > EMA50
-      2. Latest completed 1H Close > EMA20 > EMA50
-      3. 1H RSI between RSI_MIN and RSI_MAX
-      4. Latest 1H Volume > VOLUME_MULTIPLIER × VolSMA
-      5. Nifty context is acceptable
+    PASS requires a score of at least 4 out of 5:
+    1. Daily Close > EMA20 > EMA50
+    2. Latest completed 1H Close > EMA20 > EMA50
+    3. 1H RSI between RSI_MIN and RSI_MAX
+    4. 1H Volume >= VOLUME_MULTIPLIER x 1H Volume SMA
+    5. Nifty market context is acceptable
     """
     if daily_raw is None or daily_raw.empty:
         return None, "Daily data missing"
+
     if hourly_raw is None or hourly_raw.empty:
         return None, "1H data missing"
 
     daily = clean_ohlcv(daily_raw)
+
     if daily.empty:
         return None, "Daily OHLCV invalid"
 
-    # Remove today's incomplete daily candle
+    # Exclude today's unfinished daily candle.
     daily_index = pd.DatetimeIndex(daily.index)
+
     if daily_index.tz is not None:
-        daily_index = daily_index.tz_convert("Asia/Kolkata").tz_localize(None)
+        daily_index = (
+            daily_index.tz_convert(IST)
+            .tz_localize(None)
+        )
+
     daily.index = daily_index.normalize()
     daily = daily[daily.index.date < current.date()]
 
@@ -373,6 +408,7 @@ def analyze_stock(
 
     if len(daily) < MIN_DAILY_BARS:
         return None, f"Insufficient daily bars: {len(daily)}"
+
     if len(hourly) < MIN_HOURLY_BARS:
         return None, f"Insufficient 1H bars: {len(hourly)}"
 
@@ -382,11 +418,13 @@ def analyze_stock(
     d = daily.iloc[-1]
     h = hourly.iloc[-1]
 
-    # Required columns check
-    needed = ["EMA20", "EMA50", "RSI", "VolSMA", "Close", "Volume"]
-    if any(pd.isna(d.get(c)) for c in ["EMA20", "EMA50", "Close"]):
+    daily_needed = ["EMA20", "EMA50", "Close"]
+    hourly_needed = ["EMA20", "EMA50", "RSI", "VolSMA", "Close", "Volume"]
+
+    if any(pd.isna(d.get(col)) for col in daily_needed):
         return None, "Daily indicators incomplete"
-    if any(pd.isna(h.get(c)) for c in needed):
+
+    if any(pd.isna(h.get(col)) for col in hourly_needed):
         return None, "1H indicators incomplete"
 
     daily_trend = bool(d["Close"] > d["EMA20"] > d["EMA50"])
@@ -394,18 +432,25 @@ def analyze_stock(
     rsi_ok = bool(RSI_MIN <= h["RSI"] <= RSI_MAX)
     vol_ok = bool(h["Volume"] >= h["VolSMA"] * VOLUME_MULTIPLIER)
 
-    score = sum([daily_trend, hourly_trend, rsi_ok, vol_ok, nifty_ok])
+    score = sum([
+        daily_trend,
+        hourly_trend,
+        rsi_ok,
+        vol_ok,
+        nifty_ok,
+    ])
 
     passed = score >= 4
 
-    reasons = []
-    reasons.append("Daily trend ✓" if daily_trend else "Daily trend ✗")
-    reasons.append("1H trend ✓" if hourly_trend else "1H trend ✗")
-    reasons.append(f"RSI {h['RSI']:.1f} ✓" if rsi_ok else f"RSI {h['RSI']:.1f} ✗")
-    reasons.append("Volume ✓" if vol_ok else "Volume ✗")
-    reasons.append("Nifty context ✓" if nifty_ok else "Nifty context ✗")
+    reasons = [
+        "Daily trend ✓" if daily_trend else "Daily trend ✗",
+        "1H trend ✓" if hourly_trend else "1H trend ✗",
+        f"RSI {h['RSI']:.1f} ✓" if rsi_ok else f"RSI {h['RSI']:.1f} ✗",
+        "Volume ✓" if vol_ok else "Volume ✗",
+        "Nifty context ✓" if nifty_ok else "Nifty context ✗",
+    ]
 
-    return {
+    row = {
         "symbol": symbol,
         "sector": sector,
         "status": "PASS" if passed else "FILTERED",
@@ -423,9 +468,14 @@ def analyze_stock(
         "hourly_ema20": float(h["EMA20"]),
         "hourly_ema50": float(h["EMA50"]),
         "rsi": float(h["RSI"]),
-        "volume_ratio": float(h["Volume"] / h["VolSMA"]) if h["VolSMA"] > 0 else 0,
+        "volume_ratio": (
+            float(h["Volume"] / h["VolSMA"])
+            if h["VolSMA"] > 0 else 0.0
+        ),
         "reason": " | ".join(reasons),
-    }, None
+    }
+
+    return row, None
 
 
 def scan_market(
@@ -433,23 +483,49 @@ def scan_market(
     sectors: dict,
     force_refresh: bool = False,
 ):
+    """Download data, scan selected stocks and return results."""
     mapping = build_symbol_sector(selected_sectors, sectors)
     symbols = list(mapping.keys())
 
     if not symbols:
-        return [], [("Universe", "No stocks selected")], {}
+        return [], [("Universe", "No stocks selected")], {
+            "rows": [],
+            "scan_time": now_ist(),
+            "nifty_msg": "No sectors selected",
+            "nifty_ok": False,
+        }
 
     if force_refresh:
-        from data_engine import download_market_data
+        # This is the same cached function defined in this single file.
         download_market_data.clear()
 
-    progress = st.progress(0, text="Downloading market data...")
+    progress = st.progress(0, text="Downloading daily market data...")
 
-    # Fetch stock data
     all_symbols = symbols + [NIFTY_SYMBOL]
     data_1d = fetch_interval(all_symbols, "1d")
-    progress.progress(35, text="Downloading hourly data...")
+
+    if "__ERROR__" in data_1d:
+        progress.empty()
+        message = data_1d["__ERROR__"]
+        return [], [("Market Data", message)], {
+            "rows": [],
+            "scan_time": now_ist(),
+            "nifty_msg": "Daily data download failed",
+            "nifty_ok": False,
+        }
+
+    progress.progress(35, text="Downloading hourly market data...")
     data_1h = fetch_interval(symbols, "1h")
+
+    if "__ERROR__" in data_1h:
+        progress.empty()
+        message = data_1h["__ERROR__"]
+        return [], [("Market Data", message)], {
+            "rows": [],
+            "scan_time": now_ist(),
+            "nifty_msg": "Hourly data download failed",
+            "nifty_ok": False,
+        }
 
     current = now_ist()
     nifty_daily = data_1d.get(NIFTY_SYMBOL)
@@ -457,9 +533,9 @@ def scan_market(
 
     rows = []
     skipped = []
-
     total = len(symbols)
-    for i, symbol in enumerate(symbols):
+
+    for index, symbol in enumerate(symbols):
         daily = data_1d.get(symbol)
         hourly = data_1h.get(symbol)
 
@@ -472,45 +548,44 @@ def scan_market(
                 current=current,
                 nifty_ok=nifty_ok,
             )
+
             if row is not None:
                 rows.append(row)
             else:
                 skipped.append((symbol, reason or "Insufficient data"))
+
         except Exception as exc:
             skipped.append((symbol, f"Error: {exc}"))
 
         progress.progress(
-            35 + int((i + 1) / total * 65),
+            35 + int((index + 1) / total * 65),
             text=f"Scanning {symbol}...",
         )
 
     progress.empty()
 
     rows.sort(
-        key=lambda r: (
-            r["status"] != "PASS",
-            -r["score"],
-            r["symbol"],
+        key=lambda row: (
+            row["status"] != "PASS",
+            -row["score"],
+            row["symbol"],
         )
     )
 
-    passed = [r for r in rows if r["status"] == "PASS"]
+    passed = [row for row in rows if row["status"] == "PASS"]
 
-    return passed, skipped, {
+    meta = {
         "rows": rows,
         "scan_time": current,
         "nifty_msg": nifty_msg,
         "nifty_ok": nifty_ok,
     }
-    # ============================== 5_ui_components.py ==============================
-# UI COMPONENTS + PROFESSIONAL STYLING
+
+    return passed, skipped, meta
 
 
-
-import streamlit as st
-
-from config import THEME
-
+# ========================= PART 3/3 =========================
+# USER INTERFACE, MAIN STREAMLIT APP
 
 def inject_custom_css():
     st.markdown(
@@ -600,16 +675,23 @@ def inject_custom_css():
 
 
 def render_header():
-    st.markdown(f'<div class="main-header">📈 {st.session_state.get("app_title", "Swift Trade Scanner")}</div>', unsafe_allow_html=True)
     st.markdown(
-        '<div class="sub-header">Educational Quality Filter · Daily + 1H Trend + RSI + Volume · Not Financial Advice</div>',
+        f'<div class="main-header">📈 {APP_TITLE}</div>',
+        unsafe_allow_html=True,
+    )
+    st.markdown(
+        '<div class="sub-header">'
+        'Educational Quality Filter · Daily + 1H Trend + RSI + Volume '
+        '· Not a Buy Signal'
+        '</div>',
         unsafe_allow_html=True,
     )
 
 
 def render_metrics(analyzed: int, passed: int, filtered: int):
-    c1, c2, c3 = st.columns(3)
-    with c1:
+    col1, col2, col3 = st.columns(3)
+
+    with col1:
         st.markdown(
             f"""
             <div class="metric-card">
@@ -619,17 +701,21 @@ def render_metrics(analyzed: int, passed: int, filtered: int):
             """,
             unsafe_allow_html=True,
         )
-    with c2:
+
+    with col2:
         st.markdown(
             f"""
             <div class="metric-card">
-                <div class="metric-value" style="color:{THEME['accent']}">{passed}</div>
+                <div class="metric-value" style="color:{THEME['accent']}">
+                    {passed}
+                </div>
                 <div class="metric-label">Quality Pass</div>
             </div>
             """,
             unsafe_allow_html=True,
         )
-    with c3:
+
+    with col3:
         st.markdown(
             f"""
             <div class="metric-card">
@@ -645,9 +731,12 @@ def render_stock_card(row: dict, rank: int):
     st.markdown(
         f"""
         <div class="pass-card">
-            <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:8px;">
+            <div style="display:flex;justify-content:space-between;
+                        align-items:flex-start;flex-wrap:wrap;gap:8px;">
                 <div>
-                    <span style="color:{THEME['text_muted']};font-size:0.85rem;">#{rank}</span>
+                    <span style="color:{THEME['text_muted']};font-size:0.85rem;">
+                        #{rank}
+                    </span>
                     <span class="symbol-name"> {row['symbol']}</span>
                     <div class="sector-tag">{row['sector']}</div>
                 </div>
@@ -659,7 +748,9 @@ def render_stock_card(row: dict, rank: int):
                 </div>
             </div>
 
-            <div class="pass-badge">QUALITY PASS · Score {row['score']}/5</div>
+            <div class="pass-badge">
+                QUALITY PASS · Score {row['score']}/5
+            </div>
 
             <div class="detail-row">
                 Daily EMA20: ₹{row['daily_ema20']:,.2f} &nbsp;·&nbsp;
@@ -681,30 +772,17 @@ def render_stock_card(row: dict, rank: int):
 def render_disclaimer():
     st.markdown("---")
     st.caption(
-        "⚠️ DISCLAIMER: This is an educational screening tool only. "
-        "A PASS result means the stock currently meets the defined technical conditions. "
-        "It is NOT a buy recommendation, entry signal, or guarantee of future performance. "
-        "Always do your own research and risk management. Past patterns do not guarantee future results. "
-        "Data is sourced from Yahoo Finance and may be delayed or incomplete."
-)
-    # ============================== 6_app.py ==============================
-# MAIN STREAMLIT APPLICATION
+        "DISCLAIMER: Educational screening tool only. A PASS result means "
+        "the stock meets the defined technical conditions. It is NOT a buy "
+        "recommendation, entry signal, or guarantee of future performance. "
+        "Use independent research and risk management. Yahoo Finance data "
+        "may be delayed or incomplete."
+    )
 
 
+# ----------------------- MAIN APP ----------------------------
 
-import pandas as pd
-import streamlit as st
-
-from config import APP_TITLE, APP_CAPTION, SECTORS
-from scanner_logic import scan_market
-from ui_components import (
-    inject_custom_css,
-    render_disclaimer,
-    render_header,
-    render_metrics,
-    render_stock_card,
-)
-
+# Keep set_page_config before other Streamlit UI commands.
 st.set_page_config(
     page_title=APP_TITLE,
     page_icon="📈",
@@ -713,42 +791,60 @@ st.set_page_config(
 )
 
 inject_custom_css()
-st.session_state["app_title"] = APP_TITLE
 
-# Sidebar
 with st.sidebar:
     st.markdown("### Scanner Settings")
+
     selected_sectors = st.multiselect(
         "Select Sectors",
         options=list(SECTORS.keys()),
         default=list(SECTORS.keys()),
     )
 
-    auto_refresh = st.toggle("Auto Refresh (2 min)", value=False)
-    show_all = st.toggle("Show All Screened Stocks", value=False)
+    auto_refresh = st.toggle(
+        "Auto Refresh (2 min)",
+        value=False,
+    )
 
-    run_btn = st.button("🚀 RUN SCAN", type="primary", use_container_width=True)
+    show_all = st.toggle(
+        "Show All Screened Stocks",
+        value=False,
+    )
+
+    run_btn = st.button(
+        "🚀 RUN SCAN",
+        type="primary",
+        use_container_width=True,
+    )
 
     st.markdown("---")
     st.caption(
         "Data: Yahoo Finance (may be delayed).\n"
-        "This tool is for educational purposes only."
+        "Educational purposes only."
     )
 
-# Auto refresh handling
+
+# Auto-refresh is optional. If the package is missing, manual scanning
+# remains available and the app does not crash.
 if auto_refresh:
     try:
         from streamlit_autorefresh import st_autorefresh
-        st_autorefresh(interval=120_000, key="scanner_refresh")
+
+        st_autorefresh(
+            interval=120_000,
+            key="scanner_refresh",
+        )
         run_btn = True
     except ImportError:
-        st.sidebar.warning("Install streamlit-autorefresh for auto refresh.")
+        st.sidebar.warning(
+            "Auto refresh package missing. Install streamlit-autorefresh."
+        )
 
-# Session state
+
 if "scan_result" not in st.session_state:
     st.session_state["scan_result"] = None
 
-# Run scan
+
 if run_btn or st.session_state["scan_result"] is None:
     with st.spinner("Scanning market..."):
         passed, skipped, meta = scan_market(
@@ -756,92 +852,112 @@ if run_btn or st.session_state["scan_result"] is None:
             sectors=SECTORS,
             force_refresh=run_btn,
         )
+
         st.session_state["scan_result"] = {
             "passed": passed,
             "skipped": skipped,
             "meta": meta,
         }
 
-result = st.session_state["scan_result"]
-all_rows = result["meta"].get("rows", [])
-passed = result["passed"]
-skipped = result["skipped"]
 
-total_pass = sum(1 for r in all_rows if r["status"] == "PASS")
+result = st.session_state["scan_result"]
+meta = result.get("meta", {})
+all_rows = meta.get("rows", [])
+passed = result.get("passed", [])
+skipped = result.get("skipped", [])
+
+total_pass = sum(
+    1 for row in all_rows if row["status"] == "PASS"
+)
 total_filtered = len(all_rows) - total_pass
 
-# Header + Metrics
 render_header()
-render_metrics(len(all_rows), total_pass, total_filtered)
+render_metrics(
+    analyzed=len(all_rows),
+    passed=total_pass,
+    filtered=total_filtered,
+)
 
-scan_time = result["meta"].get("scan_time")
-nifty_msg = result["meta"].get("nifty_msg", "")
+scan_time = meta.get("scan_time")
+nifty_msg = meta.get("nifty_msg", "")
+
 if scan_time is not None:
     st.caption(
-        f"Scan time: {scan_time.strftime('%d-%m-%Y %H:%M:%S')} IST  ·  "
-        f"Market context: {nifty_msg}"
+        f"Scan time: {scan_time.strftime('%d-%m-%Y %H:%M:%S')} IST"
+        f"  ·  Market context: {nifty_msg}"
     )
 
 st.markdown("---")
 
-# Passed stocks
+
+# Quality-pass stocks
 if passed:
     st.subheader(f"{len(passed)} High-Quality Pass")
+
     for rank, row in enumerate(passed, start=1):
         render_stock_card(row, rank)
 else:
     st.info(
         "No stocks passed all quality filters in this scan. "
-        "This is normal — the filters are intentionally strict."
+        "This can happen when market conditions do not meet the rules."
     )
 
-# All screened table
+
+# Optional full screening table
 if show_all and all_rows:
     st.subheader("All Screened Stocks")
+
     table = [
         {
-            "Symbol": r["symbol"],
-            "Sector": r["sector"],
-            "Result": r["status"],
-            "Score": f"{r['score']}/5",
-            "Price": r["price"],
-            "RSI": round(r["rsi"], 1),
-            "Vol Ratio": round(r["volume_ratio"], 2),
-            "Daily": "PASS" if r["daily_pass"] else "FAIL",
-            "1H": "PASS" if r["hourly_pass"] else "FAIL",
-            "Reason": r["reason"],
+            "Symbol": row["symbol"],
+            "Sector": row["sector"],
+            "Result": row["status"],
+            "Score": f"{row['score']}/5",
+            "Price": row["price"],
+            "RSI": round(row["rsi"], 1),
+            "Vol Ratio": round(row["volume_ratio"], 2),
+            "Daily": "PASS" if row["daily_pass"] else "FAIL",
+            "1H": "PASS" if row["hourly_pass"] else "FAIL",
+            "Reason": row["reason"],
         }
-        for r in all_rows
+        for row in all_rows
     ]
-    st.dataframe(pd.DataFrame(table), use_container_width=True, hide_index=True)
 
-# Export buttons
-if all_rows:
-    export_df = pd.DataFrame(
-        [
-            {
-                "Symbol": r["symbol"],
-                "Sector": r["sector"],
-                "Status": r["status"],
-                "Score": r["score"],
-                "Price": r["price"],
-                "RSI": r["rsi"],
-                "Volume_Ratio": r["volume_ratio"],
-                "Daily_Pass": r["daily_pass"],
-                "Hourly_Pass": r["hourly_pass"],
-                "RSI_Pass": r["rsi_pass"],
-                "Volume_Pass": r["volume_pass"],
-                "Daily_EMA20": r["daily_ema20"],
-                "Daily_EMA50": r["daily_ema50"],
-                "Hourly_EMA20": r["hourly_ema20"],
-                "Hourly_EMA50": r["hourly_ema50"],
-                "Reason": r["reason"],
-            }
-            for r in all_rows
-        ]
+    st.dataframe(
+        pd.DataFrame(table),
+        use_container_width=True,
+        hide_index=True,
     )
 
+
+# CSV and TradingView watchlist exports
+if all_rows:
+    export_rows = [
+        {
+            "Symbol": row["symbol"],
+            "Sector": row["sector"],
+            "Status": row["status"],
+            "Score": row["score"],
+            "Price": row["price"],
+            "RSI": row["rsi"],
+            "Volume_Ratio": row["volume_ratio"],
+            "Daily_Pass": row["daily_pass"],
+            "Hourly_Pass": row["hourly_pass"],
+            "RSI_Pass": row["rsi_pass"],
+            "Volume_Pass": row["volume_pass"],
+            "Daily_EMA20": row["daily_ema20"],
+            "Daily_EMA50": row["daily_ema50"],
+            "Hourly_EMA20": row["hourly_ema20"],
+            "Hourly_EMA50": row["hourly_ema50"],
+            "Reason": row["reason"],
+        }
+        for row in all_rows
+    ]
+
+    export_df = pd.DataFrame(export_rows)
+
     col_a, col_b = st.columns(2)
+
     with col_a:
         st.download_button(
             "📥 Download CSV",
@@ -850,8 +966,12 @@ if all_rows:
             mime="text/csv",
             use_container_width=True,
         )
+
     with col_b:
-        watchlist = "\n".join(f"NSE:{r['symbol']}" for r in passed)
+        watchlist = "\n".join(
+            f"NSE:{row['symbol']}" for row in passed
+        )
+
         st.download_button(
             "📥 TradingView Watchlist",
             watchlist,
@@ -860,7 +980,8 @@ if all_rows:
             use_container_width=True,
         )
 
-# Skipped
+
+# Skipped symbols and their reasons
 if skipped:
     with st.expander(f"Skipped Symbols ({len(skipped)})"):
         st.dataframe(
@@ -869,4 +990,7 @@ if skipped:
             hide_index=True,
         )
 
+
 render_disclaimer()
+                
+
