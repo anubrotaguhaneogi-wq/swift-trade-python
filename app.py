@@ -104,7 +104,7 @@ import pandas as pd
 import streamlit as st
 import yfinance as yf
 
-from config import IST, OHLCV, YF_PERIODS
+
 
 
 def now_ist() -> pd.Timestamp:
