@@ -465,6 +465,13 @@ def analyze_stock(
 
     hourly = completed_hourly_candles(hourly_raw, current)
 
+    fresh, freshness_msg = check_hourly_freshness(
+        hourly, current
+    )
+
+    if not fresh:
+        return None, freshness_msg
+    
     if len(daily) < MIN_DAILY_BARS:
         return None, f"Insufficient daily bars: {len(daily)}"
 
