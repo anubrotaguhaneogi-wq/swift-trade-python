@@ -269,6 +269,50 @@ def completed_hourly_candles(
 
     return df.loc[in_session & (candle_end <= current)].copy()
 
+def check_hourly_freshness(
+    frame: pd.DataFrame,
+    current: pd.Timestamp,
+) -> Tuple[bool, str]:
+    """Reject stale hourly data during NSE market hours."""
+
+    if current.weekday() >= 5:
+        return True, "Market closed"
+
+    market_open = pd.Timestamp("09:15").time()
+    market_close = pd.Timestamp("15:30").time()
+
+    if current.time() < market_open or current.time() > market_close:
+        return True, "Outside market hours"
+
+    if current.time() < pd.Timestamp("10:15").time():
+        return False, "No completed 1H candle available yet"
+
+    if frame is None or frame.empty:
+        return False, "Hourly data unavailable"
+
+    latest = pd.Timestamp(frame.index[-1])
+
+    if latest.tzinfo is None:
+        latest = latest.tz_localize(IST)
+    else:
+        latest = latest.tz_convert(IST)
+
+    session_close = latest.normalize() + pd.Timedelta(
+        hours=15, minutes=30
+    )
+
+    latest_end = min(
+        latest + pd.Timedelta(hours=1),
+        session_close,
+    )
+
+    age = current - latest_end
+
+    if age > pd.Timedelta(minutes=90):
+        return False, f"Stale hourly data: {age}"
+
+    return True, "Hourly data fresh"
+    
 
 # ---------------------- INDICATORS ---------------------------
 
