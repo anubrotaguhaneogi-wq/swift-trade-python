@@ -343,17 +343,17 @@ def check_nifty_trend(
 ) -> Tuple[bool, str]:
     """Return the broad-market trend status."""
     if daily_nifty is None or daily_nifty.empty or len(daily_nifty) < 55:
-        return True, "Nifty data unavailable – filter skipped"
+        return False, "Nifty data unavailable - filter blocked"
 
     df = add_indicators(clean_ohlcv(daily_nifty))
 
     if df is None or df.empty or "EMA20" not in df.columns:
-        return True, "Nifty indicators missing – filter skipped"
+        return False, "Nifty indicators missing – filter blocked"
 
     last = df.iloc[-1]
 
     if pd.isna(last["EMA20"]) or pd.isna(last["EMA50"]):
-        return True, "Nifty EMA incomplete – filter skipped"
+        return False, "Nifty EMA incomplete – filter blocked"
 
     uptrend = last["Close"] > last["EMA20"] > last["EMA50"]
 
@@ -440,7 +440,7 @@ def analyze_stock(
         nifty_ok,
     ])
 
-    passed = score >= 4
+    passed = score == 5
 
     reasons = [
         "Daily trend ✓" if daily_trend else "Daily trend ✗",
