@@ -769,7 +769,7 @@ def render_stock_card(row: dict, rank: int):
     </div>
     """)
 
-    st.markdown(html, unsafe_allow_html=True)
+    st.html(html)
     
 
 def render_disclaimer():
