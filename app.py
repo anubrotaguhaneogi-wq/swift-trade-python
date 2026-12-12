@@ -338,22 +338,37 @@ def build_symbol_sector(
     return mapping
 
 
+
 def check_nifty_trend(
     daily_nifty: Optional[pd.DataFrame],
 ) -> Tuple[bool, str]:
-    """Return the broad-market trend status."""
-    if daily_nifty is None or daily_nifty.empty or len(daily_nifty) < 55:
+    """Check Nifty trend using completed daily candles only."""
+    if daily_nifty is None or daily_nifty.empty:
         return False, "Nifty data unavailable - filter blocked"
 
-    df = add_indicators(clean_ohlcv(daily_nifty))
+    df = clean_ohlcv(daily_nifty)
 
-    if df is None or df.empty or "EMA20" not in df.columns:
-        return False, "Nifty indicators missing – filter blocked"
+    if df.empty:
+        return False, "Nifty data unavailable - filter blocked"
 
+    current = now_ist()
+    idx = pd.DatetimeIndex(df.index)
+
+    if idx.tz is not None:
+        idx = idx.tz_convert(IST).tz_localize(None)
+
+    df.index = idx.normalize()
+    df = df[~df.index.duplicated(keep="last")]
+    df = df[df.index.date < current.date()]
+
+    if len(df) < 55:
+        return False, "Insufficient completed Nifty daily data"
+
+    df = add_indicators(df)
     last = df.iloc[-1]
 
     if pd.isna(last["EMA20"]) or pd.isna(last["EMA50"]):
-        return False, "Nifty EMA incomplete – filter blocked"
+        return False, "Nifty EMA incomplete - filter blocked"
 
     uptrend = last["Close"] > last["EMA20"] > last["EMA50"]
 
