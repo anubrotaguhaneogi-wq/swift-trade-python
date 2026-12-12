@@ -728,46 +728,49 @@ def render_metrics(analyzed: int, passed: int, filtered: int):
 
 
 def render_stock_card(row: dict, rank: int):
-    st.markdown(
-        f"""
-        <div class="pass-card">
-            <div style="display:flex;justify-content:space-between;
-                        align-items:flex-start;flex-wrap:wrap;gap:8px;">
-                <div>
-                    <span style="color:{THEME['text_muted']};font-size:0.85rem;">
-                        #{rank}
-                    </span>
-                    <span class="symbol-name"> {row['symbol']}</span>
-                    <div class="sector-tag">{row['sector']}</div>
-                </div>
-                <div style="text-align:right;">
-                    <div class="price-tag">₹{row['price']:,.2f}</div>
-                    <div style="font-size:0.75rem;color:{THEME['text_muted']};">
-                        {row['price_time']} IST
-                    </div>
-                </div>
-            </div>
 
-            <div class="pass-badge">
-                QUALITY PASS · Score {row['score']}/5
-            </div>
+def render_stock_card(row: dict, rank: int):
+    import textwrap
 
-            <div class="detail-row">
-                Daily EMA20: ₹{row['daily_ema20']:,.2f} &nbsp;·&nbsp;
-                Daily EMA50: ₹{row['daily_ema50']:,.2f}
+    html = textwrap.dedent(f"""
+    <div class="pass-card">
+        <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;">
+            <div>
+                <span style="color:{THEME['text_muted']}">#{rank}</span>
+                <span class="symbol-name">{row['symbol']}</span>
+                <div class="sector-tag">{row['sector']}</div>
             </div>
-            <div class="detail-row">
-                1H EMA20: ₹{row['hourly_ema20']:,.2f} &nbsp;·&nbsp;
-                1H EMA50: ₹{row['hourly_ema50']:,.2f} &nbsp;·&nbsp;
-                RSI: {row['rsi']:.1f} &nbsp;·&nbsp;
-                Vol × {row['volume_ratio']:.2f}
+            <div style="text-align:right;">
+                <div class="price-tag">₹{row['price']:,.2f}</div>
+                <div class="sector-tag">{row['price_time']} IST</div>
             </div>
-            <div class="reason-text">{row['reason']}</div>
         </div>
-        """,
-        unsafe_allow_html=True,
-    )
 
+        <div class="pass-badge">
+            QUALITY PASS · Score {row['score']}/5
+        </div>
+
+        <div class="detail-row">
+            Daily EMA20: ₹{row['daily_ema20']:,.2f}
+        </div>
+        <div class="detail-row">
+            Daily EMA50: ₹{row['daily_ema50']:,.2f}
+        </div>
+        <div class="detail-row">
+            1H EMA20: ₹{row['hourly_ema20']:,.2f}
+        </div>
+        <div class="detail-row">
+            1H EMA50: ₹{row['hourly_ema50']:,.2f}
+        </div>
+        <div class="detail-row">
+            RSI: {row['rsi']:.1f} · Volume: {row['volume_ratio']:.2f}x
+        </div>
+        <div class="reason-text">{row['reason']}</div>
+    </div>
+    """)
+
+    st.markdown(html, unsafe_allow_html=True)
+    
 
 def render_disclaimer():
     st.markdown("---")
