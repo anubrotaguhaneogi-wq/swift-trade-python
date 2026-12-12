@@ -727,7 +727,7 @@ def render_metrics(analyzed: int, passed: int, filtered: int):
         )
 
 
-def render_stock_card(row: dict, rank: int):
+
 
 def render_stock_card(row: dict, rank: int):
     import textwrap
