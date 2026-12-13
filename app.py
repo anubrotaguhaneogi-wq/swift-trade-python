@@ -532,6 +532,33 @@ def analyze_stock(
 
     passed = score == 5
 
+    prev_h = hourly.iloc[-2]
+
+    buy_cond_score = (score == 5)
+    buy_cond_rsi = (55.0 <= h["RSI"] <= 68.0)
+
+    buy_cond_volume = (
+        h["VolSMA"] > 0
+        and h["Volume"] >= h["VolSMA"] * 1.30
+    )
+
+    buy_cond_momentum = (
+        h["Close"] > prev_h["Close"]
+    )
+
+    buy_signal = all([
+        buy_cond_score,
+        buy_cond_rsi,
+        buy_cond_volume,
+        buy_cond_momentum,
+    ])
+
+    signal = (
+        "BUY" if buy_signal
+        else "WATCH" if score >= 4
+        else "NO SIGNAL"
+    )
+    
     reasons = [
         "Daily trend ✓" if daily_trend else "Daily trend ✗",
         "1H trend ✓" if hourly_trend else "1H trend ✗",
@@ -544,6 +571,8 @@ def analyze_stock(
         "symbol": symbol,
         "sector": sector,
         "status": "PASS" if passed else "FILTERED",
+        "buy_signal": buy_signal,
+        "signal": signal,   
         "score": score,
         "daily_pass": daily_trend,
         "hourly_pass": hourly_trend,
