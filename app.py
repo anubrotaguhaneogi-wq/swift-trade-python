@@ -284,8 +284,8 @@ def check_hourly_freshness(
     if current.time() < market_open or current.time() > market_close:
         return True, "Outside market hours"
 
-        if current.time() < pd.Timestamp("10:15").time():
-            if frame is None or frame.empty:
+    if current.time() < pd.Timestamp("10:15").time():
+        if frame is None or frame.empty:
             return False, "Hourly data unavailable"
 
         latest = pd.Timestamp(frame.index[-1])
