@@ -603,9 +603,10 @@ hourly["SameTimeVolAvg"] = (
         "hourly_ema50": float(h["EMA50"]),
         "rsi": float(h["RSI"]),
         "volume_ratio": (
-            float(h["Volume"] / h["VolSMA"])
-            if h["VolSMA"] > 0 else 0.0
-        ),
+    float(h["Volume"] / h["SameTimeVolAvg"])
+    if pd.notna(h["SameTimeVolAvg"])
+    and h["SameTimeVolAvg"] > 0 else 0.0
+),
         "reason": " | ".join(reasons),
     }
 
