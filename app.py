@@ -369,14 +369,7 @@ def rsi(series: pd.Series, period: int = RSI_PERIOD) -> pd.Series:
     return 100 - (100 / (1 + rs))
 
 
-def volume_sma(
-    series: pd.Series,
-    period: int = VOLUME_MA_PERIOD,
-) -> pd.Series:
-    return series.rolling(
-        window=period,
-        min_periods=period,
-    ).mean()
+
 
 
 def add_indicators(df: pd.DataFrame) -> pd.DataFrame:
@@ -388,7 +381,7 @@ def add_indicators(df: pd.DataFrame) -> pd.DataFrame:
     out["EMA20"] = ema(out["Close"], EMA_FAST)
     out["EMA50"] = ema(out["Close"], EMA_SLOW)
     out["RSI"] = rsi(out["Close"], RSI_PERIOD)
-    out["VolSMA"] = volume_sma(out["Volume"], VOLUME_MA_PERIOD)
+    
     return out
 # ========================= PART 2/3 =========================
 # SCANNER LOGIC
