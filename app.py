@@ -505,11 +505,21 @@ def analyze_stock(
     daily = add_indicators(daily)
     hourly = add_indicators(hourly)
 
+hourly["SameTimeVolAvg"] = (
+    hourly.groupby(hourly.index.strftime("%H:%M"))["Volume"]
+    .transform(
+        lambda values: values.shift(1).rolling(
+            window=20,
+            min_periods=20
+        ).mean()
+    )
+    )
+    
     d = daily.iloc[-1]
     h = hourly.iloc[-1]
 
     daily_needed = ["EMA20", "EMA50", "Close"]
-    hourly_needed = ["EMA20", "EMA50", "RSI", "VolSMA", "Close", "Volume"]
+    hourly_needed = ["EMA20", "EMA50", "RSI", "SameTimeVolAvg", "Close", "Volume"]
 
     if any(pd.isna(d.get(col)) for col in daily_needed):
         return None, "Daily indicators incomplete"
@@ -520,7 +530,11 @@ def analyze_stock(
     daily_trend = bool(d["Close"] > d["EMA20"] > d["EMA50"])
     hourly_trend = bool(h["Close"] > h["EMA20"] > h["EMA50"])
     rsi_ok = bool(RSI_MIN <= h["RSI"] <= RSI_MAX)
-    vol_ok = bool(h["Volume"] >= h["VolSMA"] * VOLUME_MULTIPLIER)
+    vol_ok = bool(
+    pd.notna(h["SameTimeVolAvg"])
+    and h["SameTimeVolAvg"] > 0
+    and h["Volume"] >= h["SameTimeVolAvg"] * VOLUME_MULTIPLIER
+)
 
     score = sum([
         daily_trend,
@@ -538,8 +552,9 @@ def analyze_stock(
     buy_cond_rsi = (55.0 <= h["RSI"] <= 68.0)
 
     buy_cond_volume = (
-        h["VolSMA"] > 0
-        and h["Volume"] >= h["VolSMA"] * 1.30
+    pd.notna(h["SameTimeVolAvg"])
+    and h["SameTimeVolAvg"] > 0
+    and h["Volume"] >= h["SameTimeVolAvg"] * 1.30
     )
 
     buy_cond_momentum = (
