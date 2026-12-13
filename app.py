@@ -1012,6 +1012,16 @@ if scan_time is not None:
 st.markdown("---")
 
 
+buy_rows = [
+    row for row in all_rows
+    if row["signal"] == "BUY"
+]
+
+watch_rows = [
+    row for row in all_rows
+    if row["signal"] == "WATCH"
+    ]
+    
 # Quality-pass stocks
 if passed:
     st.subheader(f"{len(passed)} High-Quality Pass")
