@@ -537,7 +537,7 @@ score = sum([
         nifty_ok,
     ])
 
-    passed = score == 5
+passed = score == 5
 
     prev_h = hourly.iloc[-2]
 
