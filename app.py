@@ -514,10 +514,10 @@ h = hourly.iloc[-1]
 daily_needed = ["EMA20", "EMA50", "Close"]
 hourly_needed = ["EMA20", "EMA50", "RSI", "SameTimeVolAvg", "Close", "Volume"]
 
-    if any(pd.isna(d.get(col)) for col in daily_needed):
-    return None, "Daily indicators incomplete"
+if any(pd.isna(d.get(col)) for col in daily_needed):
+        return None, "Daily indicators incomplete"
 
-    if any(pd.isna(h.get(col)) for col in hourly_needed):
+if any(pd.isna(h.get(col)) for col in hourly_needed):
         return None, "1H indicators incomplete"
 
 daily_trend = bool(d["Close"] > d["EMA20"] > d["EMA50"])
