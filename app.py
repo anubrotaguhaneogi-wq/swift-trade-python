@@ -507,8 +507,7 @@ hourly["SameTimeVolAvg"] = (
         ).mean()
     )
     )
-    
-    d = daily.iloc[-1]
+d = daily.iloc[-1]
     h = hourly.iloc[-1]
 
     daily_needed = ["EMA20", "EMA50", "Close"]
