@@ -269,52 +269,25 @@ def completed_hourly_candles(
 
     return df.loc[in_session & (candle_end <= current)].copy()
 
+
 def check_hourly_freshness(
     frame: pd.DataFrame,
     current: pd.Timestamp,
 ) -> Tuple[bool, str]:
-    """Reject stale hourly data during NSE market hours."""
-
-    if current.weekday() >= 5:
-        return True, "Market closed"
-
-    market_open = pd.Timestamp("09:15").time()
-    market_close = pd.Timestamp("15:30").time()
-
-    if current.time() < market_open or current.time() > market_close:
-        return True, "Outside market hours"
-
-    if current.time() < pd.Timestamp("10:15").time():
-        if frame is None or frame.empty:
-            return False, "Hourly data unavailable"
-
-        latest = pd.Timestamp(frame.index[-1])
-
-        if latest.tzinfo is None:
-            latest = latest.tz_localize(IST)
-        else:
-            latest = latest.tz_convert(IST)
-
-        session_close = latest.normalize() + pd.Timedelta(
-            hours=15, minutes=30
-        )
-
-        latest_end = min(
-            latest + pd.Timedelta(hours=1),
-            session_close,
-        )
-
-        age = current - latest_end
-
-        if age <= pd.Timedelta(hours=72):
-            return True, "Using previous session's completed 1H data"
-
-        return False, f"Stale hourly data: {age}"
+    """Validate completed hourly candle freshness."""
 
     if frame is None or frame.empty:
         return False, "Hourly data unavailable"
 
-    latest = pd.Timestamp(frame.index[-1])
+    current = pd.Timestamp(current)
+
+    if current.tzinfo is None:
+        current = current.tz_localize(IST)
+    else:
+        current = current.tz_convert(IST)
+
+    df = frame.sort_index()
+    latest = pd.Timestamp(df.index[-1])
 
     if latest.tzinfo is None:
         latest = latest.tz_localize(IST)
@@ -332,10 +305,40 @@ def check_hourly_freshness(
 
     age = current - latest_end
 
+    if age < pd.Timedelta(0):
+        return False, "Invalid future hourly candle"
+
+    market_open = pd.Timestamp("09:15").time()
+    market_close = pd.Timestamp("15:30").time()
+    current_time = current.time()
+
+    # Weekend or outside regular market hours
+    if current.weekday() >= 5 or (
+        current_time < market_open
+        or current_time >= market_close
+    ):
+        if age <= pd.Timedelta(hours=72):
+            return True, "Using latest completed session data"
+
+        return False, f"Stale hourly data: {age}"
+
+    # Before 10:15 AM, previous session data is acceptable
+    if current_time < pd.Timestamp("10:15").time():
+        if age <= pd.Timedelta(hours=72):
+            return True, "Using previous session's completed 1H data"
+
+        return False, f"Stale hourly data: {age}"
+
+    # During market hours, today's data is required
+    if latest.date() != current.date():
+        return False, "No completed hourly candle for today's session"
+
+    # Reject excessively old candles
     if age > pd.Timedelta(minutes=90):
         return False, f"Stale hourly data: {age}"
 
     return True, "Hourly data fresh"
+    
     
 
 # ---------------------- INDICATORS ---------------------------
