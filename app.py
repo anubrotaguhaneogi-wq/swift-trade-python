@@ -930,7 +930,7 @@ def render_stock_card(row: dict, rank: int):
         </div>
 
         <div class="pass-badge">
-            QUALITY PASS · Score {row['score']}/5
+            {row['signal']} SIGNAL · Score {row['score']}/5
         </div>
 
         <div class="detail-row">
