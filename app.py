@@ -498,108 +498,118 @@ def analyze_stock(
     daily = add_indicators(daily)
     hourly = add_indicators(hourly)
 
+    
     hourly["SameTimeVolAvg"] = (
         hourly.groupby(hourly.index.strftime("%H:%M"))["Volume"]
-            .transform(
-                    lambda values: values.shift(1).rolling(
-                        window=20,
-                        min_periods=20
-                    ).mean()
-                )
+        .transform(
+            lambda values: values.shift(1).rolling(
+                window=20,
+                min_periods=20
+            ).mean()
+        )
     )
-    d = daily.iloc[-1]  
 
+    d = daily.iloc[-1]
     h = hourly.iloc[-1]
 
     daily_needed = ["EMA20", "EMA50", "Close"]
-    hourly_needed = ["EMA20", "EMA50", "RSI", "SameTimeVolAvg", "Close", "Volume"]
+    hourly_needed = [
+        "EMA20", "EMA50", "RSI",
+        "SameTimeVolAvg", "Close", "Volume"
+    ]
 
     if any(pd.isna(d.get(col)) for col in daily_needed):
         return None, "Daily indicators incomplete"
 
-        if any(pd.isna(h.get(col)) for col in hourly_needed):
+    if any(pd.isna(h.get(col)) for col in hourly_needed):
         return None, "1H indicators incomplete"
 
     daily_trend = bool(d["Close"] > d["EMA20"] > d["EMA50"])
     hourly_trend = bool(h["Close"] > h["EMA20"] > h["EMA50"])
     rsi_ok = bool(RSI_MIN <= h["RSI"] <= RSI_MAX)
+
     vol_ok = bool(
         pd.notna(h["SameTimeVolAvg"])
         and h["SameTimeVolAvg"] > 0
         and h["Volume"] >= h["SameTimeVolAvg"] * VOLUME_MULTIPLIER
-)
+    )
 
-        score = sum([
-                daily_trend,
-                hourly_trend,
-                rsi_ok,
-                vol_ok,
-                nifty_ok,
+    score = sum([
+        daily_trend,
+        hourly_trend,
+        rsi_ok,
+        vol_ok,
+        nifty_ok,
     ])
 
     passed = score == 5
 
-     prev_h = hourly.iloc[-2]
+    prev_h = hourly.iloc[-2]
 
     buy_cond_score = (score == 5)
     buy_cond_rsi = (55.0 <= h["RSI"] <= 68.0)
 
-        buy_cond_volume = (
+    buy_cond_volume = (
         pd.notna(h["SameTimeVolAvg"])
         and h["SameTimeVolAvg"] > 0
         and h["Volume"] >= h["SameTimeVolAvg"] * 1.30
     )
 
-        buy_cond_momentum = (
+    buy_cond_momentum = (
         h["Close"] > prev_h["Close"]
     )
 
-        buy_signal = all([
-            buy_cond_score,
-            buy_cond_rsi,
-            buy_cond_volume,
-            buy_cond_momentum,
+    buy_signal = all([
+        buy_cond_score,
+        buy_cond_rsi,
+        buy_cond_volume,
+        buy_cond_momentum,
     ])
 
-        signal = (
-            "BUY" if buy_signal
-            else "WATCH" if score >= 4
-            else "NO SIGNAL"
-        )
-    
-        reasons = [
-            "Daily trend ✓" if daily_trend else "Daily trend ✗",
-            "1H trend ✓" if hourly_trend else "1H trend ✗",
-            f"RSI {h['RSI']:.1f} ✓" if rsi_ok else f"RSI {h['RSI']:.1f} ✗",
-            "Volume ✓" if vol_ok else "Volume ✗",
-            "Nifty context ✓" if nifty_ok else "Nifty context ✗",
+    signal = (
+        "BUY" if buy_signal
+        else "WATCH" if score >= 4
+        else "NO SIGNAL"
+    )
+
+    reasons = [
+        "Daily trend ✓" if daily_trend else "Daily trend ✗",
+        "1H trend ✓" if hourly_trend else "1H trend ✗",
+        f"RSI {h['RSI']:.1f} ✓" if rsi_ok else f"RSI {h['RSI']:.1f} ✗",
+        "Volume ✓" if vol_ok else "Volume ✗",
+        "Nifty context ✓" if nifty_ok else "Nifty context ✗",
     ]
 
-        row = {
-            "symbol": symbol,
-            "sector": sector,
-            "status": "PASS" if passed else "FILTERED",
-            "buy_signal": buy_signal,
-            "signal": signal,   
-            "score": score,
-            "daily_pass": daily_trend,
-            "hourly_pass": hourly_trend,
-            "rsi_pass": rsi_ok,
-            "volume_pass": vol_ok,
-            "nifty_pass": nifty_ok,
-            "price": float(h["Close"]),
-            "price_time": hourly.index[-1].strftime("%Y-%m-%d %H:%M"),
-            "daily_close": float(d["Close"]),
-            "daily_ema20": float(d["EMA20"]),
-            "daily_ema50": float(d["EMA50"]),
-            "hourly_ema20": float(h["EMA20"]),
-            "hourly_ema50": float(h["EMA50"]),
-            "rsi": float(h["RSI"]),
-            "volume_ratio": (
-        float(h["Volume"] / h["SameTimeVolAvg"])
-        if pd.notna(h["SameTimeVolAvg"])
-        and h["SameTimeVolAvg"] > 0 else 0.0
-    ),
+    row = {
+        "symbol": symbol,
+        "sector": sector,
+        "status": "PASS" if passed else "FILTERED",
+        "buy_signal": buy_signal,
+        "signal": signal,
+        "score": score,
+        "daily_pass": daily_trend,
+        "hourly_pass": hourly_trend,
+        "rsi_pass": rsi_ok,
+        "volume_pass": vol_ok,
+        "nifty_pass": nifty_ok,
+        "price": float(h["Close"]),
+        "price_time": hourly.index[-1].strftime("%Y-%m-%d %H:%M"),
+        "daily_close": float(d["Close"]),
+        "daily_ema20": float(d["EMA20"]),
+        "daily_ema50": float(d["EMA50"]),
+        "hourly_ema20": float(h["EMA20"]),
+        "hourly_ema50": float(h["EMA50"]),
+        "rsi": float(h["RSI"]),
+        "volume_ratio": (
+            float(h["Volume"] / h["SameTimeVolAvg"])
+            if pd.notna(h["SameTimeVolAvg"])
+            and h["SameTimeVolAvg"] > 0 else 0.0
+        ),
+        "reason": " | ".join(reasons),
+    }
+
+    return row, None
+
             "reason": " | ".join(reasons),
     }
 
