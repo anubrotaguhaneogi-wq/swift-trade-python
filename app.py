@@ -1085,6 +1085,35 @@ watch_rows = [
     row for row in all_rows
     if row["signal"] == "WATCH"
     ]
+  
+# MARKET SESSION STATUS
+market_now = now_ist()
+is_trading_day = (
+    market_now.weekday() < 5
+    and market_now.strftime("%Y-%m-%d") not in NSE_HOLIDAYS_2026
+)
+
+market_is_open = (
+    is_trading_day
+    and pd.Timestamp("09:15").time()
+    <= market_now.time()
+    < pd.Timestamp("15:30").time()
+)
+
+if market_is_open:
+    st.success("MARKET OPEN — Current session signals")
+    display_buy_rows = buy_rows
+    display_watch_rows = watch_rows
+else:
+    st.warning("MARKET CLOSED — Previous session results only")
+    display_buy_rows = [
+        {**row, "signal": "PREVIOUS SESSION BUY"}
+        for row in buy_rows
+    ]
+    display_watch_rows = [
+        {**row, "signal": "PREVIOUS SESSION WATCH"}
+        for row in watch_rows
+]
     
 
 # BUY SIGNALS
