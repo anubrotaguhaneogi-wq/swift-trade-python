@@ -541,7 +541,7 @@ passed = score == 5
 
 prev_h = hourly.iloc[-2]
 
-    buy_cond_score = (score == 5)
+buy_cond_score = (score == 5)
     buy_cond_rsi = (55.0 <= h["RSI"] <= 68.0)
 
     buy_cond_volume = (
