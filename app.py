@@ -1086,17 +1086,23 @@ watch_rows = [
     if row["signal"] == "WATCH"
     ]
     
-# Quality-pass stocks
-if passed:
-    st.subheader(f"{len(passed)} High-Quality Pass")
 
-    for rank, row in enumerate(passed, start=1):
+# BUY SIGNALS
+if buy_rows:
+    st.subheader(f"🟢 BUY SIGNALS ({len(buy_rows)})")
+    for rank, row in enumerate(buy_rows, start=1):
         render_stock_card(row, rank)
 else:
-    st.info(
-        "No stocks passed all quality filters in this scan. "
-        "This can happen when market conditions do not meet the rules."
-    )
+    st.info("No confirmed BUY signals.")
+
+# WATCH SIGNALS
+if watch_rows:
+    st.subheader(f"🟡 WATCH SIGNALS ({len(watch_rows)})")
+    for rank, row in enumerate(watch_rows, start=1):
+        render_stock_card(row, rank)
+else:
+    st.info("No WATCH signals.")
+    
 
 
 # Optional full screening table
