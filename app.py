@@ -332,21 +332,17 @@ def check_hourly_freshness(
     market_close = pd.Timestamp("15:30").time()
     current_time = current.time()
 
-    # Weekend or outside regular market hours
-    if current.weekday() >= 5 or (
+
+    # NSE HOLIDAY AND MARKET SESSION CHECK
+    is_nse_holiday = (
+        current.strftime("%Y-%m-%d") in NSE_HOLIDAYS_2026
+    )
+
+    if current.weekday() >= 5 or is_nse_holiday or (
         current_time < market_open
         or current_time >= market_close
     ):
-        if age <= pd.Timedelta(hours=72):
-            return True, "Using latest completed session data"
-
-        return False, f"Stale hourly data: {age}"
-
-    # Before 10:15 AM, previous session data is acceptable
-    if current_time < pd.Timestamp("10:15").time():
-        if age <= pd.Timedelta(hours=72):
-            return True, "Using previous session's completed 1H data"
-
+    
         return False, f"Stale hourly data: {age}"
 
     # During market hours, today's data is required
