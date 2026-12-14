@@ -509,21 +509,21 @@ def analyze_stock(
     )
 d = daily.iloc[-1]  
 
-    h = hourly.iloc[-1]
+h = hourly.iloc[-1]
 
-    daily_needed = ["EMA20", "EMA50", "Close"]
-    hourly_needed = ["EMA20", "EMA50", "RSI", "SameTimeVolAvg", "Close", "Volume"]
+daily_needed = ["EMA20", "EMA50", "Close"]
+hourly_needed = ["EMA20", "EMA50", "RSI", "SameTimeVolAvg", "Close", "Volume"]
 
-        if any(pd.isna(d.get(col)) for col in daily_needed):
-        return None, "Daily indicators incomplete"
+    if any(pd.isna(d.get(col)) for col in daily_needed):
+    return None, "Daily indicators incomplete"
 
-        if any(pd.isna(h.get(col)) for col in hourly_needed):
-            return None, "1H indicators incomplete"
+    if any(pd.isna(h.get(col)) for col in hourly_needed):
+        return None, "1H indicators incomplete"
 
-    daily_trend = bool(d["Close"] > d["EMA20"] > d["EMA50"])
-    hourly_trend = bool(h["Close"] > h["EMA20"] > h["EMA50"])
-    rsi_ok = bool(RSI_MIN <= h["RSI"] <= RSI_MAX)
-    vol_ok = bool(
+daily_trend = bool(d["Close"] > d["EMA20"] > d["EMA50"])
+hourly_trend = bool(h["Close"] > h["EMA20"] > h["EMA50"])
+rsi_ok = bool(RSI_MIN <= h["RSI"] <= RSI_MAX)
+vol_ok = bool(
     pd.notna(h["SameTimeVolAvg"])
     and h["SameTimeVolAvg"] > 0
     and h["Volume"] >= h["SameTimeVolAvg"] * VOLUME_MULTIPLIER
