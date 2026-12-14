@@ -610,11 +610,7 @@ def analyze_stock(
 
     return row, None
 
-            "reason": " | ".join(reasons),
-    }
-
-        return row, None
-
+            
 
 def scan_market(
     selected_sectors: List[str],
