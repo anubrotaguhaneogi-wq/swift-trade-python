@@ -498,7 +498,7 @@ def analyze_stock(
     daily = add_indicators(daily)
     hourly = add_indicators(hourly)
 
-hourly["SameTimeVolAvg"] = (
+    hourly["SameTimeVolAvg"] = (
     hourly.groupby(hourly.index.strftime("%H:%M"))["Volume"]
     .transform(
         lambda values: values.shift(1).rolling(
@@ -507,17 +507,18 @@ hourly["SameTimeVolAvg"] = (
         ).mean()
     )
     )
-d = daily.iloc[-1]
+d = daily.iloc[-1]  
+
     h = hourly.iloc[-1]
 
     daily_needed = ["EMA20", "EMA50", "Close"]
     hourly_needed = ["EMA20", "EMA50", "RSI", "SameTimeVolAvg", "Close", "Volume"]
 
-    if any(pd.isna(d.get(col)) for col in daily_needed):
+        if any(pd.isna(d.get(col)) for col in daily_needed):
         return None, "Daily indicators incomplete"
 
-    if any(pd.isna(h.get(col)) for col in hourly_needed):
-        return None, "1H indicators incomplete"
+        if any(pd.isna(h.get(col)) for col in hourly_needed):
+            return None, "1H indicators incomplete"
 
     daily_trend = bool(d["Close"] > d["EMA20"] > d["EMA50"])
     hourly_trend = bool(h["Close"] > h["EMA20"] > h["EMA50"])
