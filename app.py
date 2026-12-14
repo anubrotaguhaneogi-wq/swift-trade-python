@@ -542,17 +542,26 @@ def analyze_stock(
         nifty_ok,
     ])
 
-    passed = score == 5
+    
+    passed = score >= 4
 
     prev_h = hourly.iloc[-2]
 
-    buy_cond_score = (score == 5)
-    buy_cond_rsi = (55.0 <= h["RSI"] <= 68.0)
+    # --- BALANCED BUY SIGNAL LOGIC ---
+    buy_cond_score = (score >= 4)
+
+    buy_cond_trend = (
+        daily_trend and hourly_trend
+    )
+
+    buy_cond_rsi = (
+        50.0 <= h["RSI"] <= 70.0
+    )
 
     buy_cond_volume = (
         pd.notna(h["SameTimeVolAvg"])
         and h["SameTimeVolAvg"] > 0
-        and h["Volume"] >= h["SameTimeVolAvg"] * 1.30
+        and h["Volume"] >= h["SameTimeVolAvg"] * 1.20
     )
 
     buy_cond_momentum = (
@@ -561,6 +570,7 @@ def analyze_stock(
 
     buy_signal = all([
         buy_cond_score,
+        buy_cond_trend,
         buy_cond_rsi,
         buy_cond_volume,
         buy_cond_momentum,
@@ -571,6 +581,8 @@ def analyze_stock(
         else "WATCH" if score >= 4
         else "NO SIGNAL"
     )
+    
+    
 
     reasons = [
         "Daily trend ✓" if daily_trend else "Daily trend ✗",
