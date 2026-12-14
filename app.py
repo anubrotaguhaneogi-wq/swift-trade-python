@@ -529,7 +529,7 @@ vol_ok = bool(
     and h["Volume"] >= h["SameTimeVolAvg"] * VOLUME_MULTIPLIER
 )
 
-    score = sum([
+score = sum([
         daily_trend,
         hourly_trend,
         rsi_ok,
