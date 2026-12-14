@@ -290,17 +290,17 @@ def completed_hourly_candles(
     return df.loc[in_session & (candle_end <= current)].copy()
 
 
+
 def check_hourly_freshness(
     frame: pd.DataFrame,
     current: pd.Timestamp,
 ) -> Tuple[bool, str]:
-    """Validate completed hourly candle freshness."""
+    """Validate hourly data against the latest NSE session."""
 
     if frame is None or frame.empty:
         return False, "Hourly data unavailable"
 
     current = pd.Timestamp(current)
-
     if current.tzinfo is None:
         current = current.tz_localize(IST)
     else:
@@ -314,10 +314,46 @@ def check_hourly_freshness(
     else:
         latest = latest.tz_convert(IST)
 
+    market_open = pd.Timestamp("09:15").time()
+    market_close = pd.Timestamp("15:30").time()
+    current_time = current.time()
+
+    is_trading_day = (
+        current.weekday() < 5
+        and current.strftime("%Y-%m-%d") not in NSE_HOLIDAYS_2026
+    )
+
+    market_open_now = (
+        is_trading_day
+        and market_open <= current_time < market_close
+    )
+
+    candidate = current.normalize()
+
+    if not is_trading_day or current_time < market_open:
+        candidate -= pd.Timedelta(days=1)
+
+    while (
+        candidate.weekday() >= 5
+        or candidate.strftime("%Y-%m-%d") in NSE_HOLIDAYS_2026
+    ):
+        candidate -= pd.Timedelta(days=1)
+
+    expected_date = (
+        current.date() if is_trading_day
+        and current_time >= market_open
+        else candidate.date()
+    )
+
+    if latest.date() != expected_date:
+        if market_open_now and current_time < pd.Timestamp("10:15").time():
+            return False, "Waiting for first completed 1H candle"
+
+        return False, f"Hourly data not from expected session: {expected_date}"
+
     session_close = latest.normalize() + pd.Timedelta(
         hours=15, minutes=30
     )
-
     latest_end = min(
         latest + pd.Timedelta(hours=1),
         session_close,
@@ -328,32 +364,14 @@ def check_hourly_freshness(
     if age < pd.Timedelta(0):
         return False, "Invalid future hourly candle"
 
-    market_open = pd.Timestamp("09:15").time()
-    market_close = pd.Timestamp("15:30").time()
-    current_time = current.time()
+    if market_open_now and age > pd.Timedelta(minutes=90):
+        return False, f"Stale hourly data: {age}"
 
-
-    # NSE HOLIDAY AND MARKET SESSION CHECK
-    is_nse_holiday = (
-        current.strftime("%Y-%m-%d") in NSE_HOLIDAYS_2026
+    return True, (
+        "Current session hourly data fresh"
+        if expected_date == current.date()
+        else "Last completed session data"
     )
-
-    if current.weekday() >= 5 or is_nse_holiday or (
-        current_time < market_open
-        or current_time >= market_close
-    ):
-    
-        return False, f"Stale hourly data: {age}"
-
-    # During market hours, today's data is required
-    if latest.date() != current.date():
-        return False, "No completed hourly candle for today's session"
-
-    # Reject excessively old candles
-    if age > pd.Timedelta(minutes=90):
-        return False, f"Stale hourly data: {age}"
-
-    return True, "Hourly data fresh"
     
     
 
