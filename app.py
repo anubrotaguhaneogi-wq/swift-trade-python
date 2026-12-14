@@ -201,7 +201,7 @@ def extract_symbol(raw: pd.DataFrame, ticker: str) -> pd.DataFrame:
     return clean_ohlcv(part)
 
 
-@st.cache_data(ttl=90, show_spinner=False)
+@st.cache_data(ttl=300, show_spinner=False)
 def download_market_data(
     symbols: Tuple[str, ...],
     interval: str,
