@@ -372,8 +372,14 @@ def check_hourly_freshness(
     if age < pd.Timedelta(0):
         return False, "Invalid future hourly candle"
 
-    if market_open_now and age > pd.Timedelta(minutes=90):
+    
+    if (
+        market_open_now
+        and expected_date == current.date()
+        and age > pd.Timedelta(minutes=90)
+    ):
         return False, f"Stale hourly data: {age}"
+        
 
     return True, (
         "Current session hourly data fresh"
