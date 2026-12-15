@@ -129,7 +129,24 @@ def now_ist() -> pd.Timestamp:
     return pd.Timestamp.now(tz=IST)
 
 
-def to_ist_frame(frame: pd.DataFrame) -> pd.DataFrame:
+
+def format_data_age(age: pd.Timedelta) -> str:
+    """Format data age into days, hours, minutes and seconds."""
+
+    if pd.isna(age):
+        return "Unknown"
+
+    total_seconds = max(0, int(age.total_seconds()))
+
+    days, remaining = divmod(total_seconds, 86400)
+    hours, remaining = divmod(remaining, 3600)
+    minutes, seconds = divmod(remaining, 60)
+
+    if days > 0:
+        return f"{days}d {hours}h {minutes}m {seconds}s"
+
+    return f"{hours}h {minutes}m {seconds}s"
+    def to_ist_frame(frame: pd.DataFrame) -> pd.DataFrame:
     """Convert an intraday dataframe index to IST."""
     if frame is None or frame.empty:
         return pd.DataFrame(columns=OHLCV)
