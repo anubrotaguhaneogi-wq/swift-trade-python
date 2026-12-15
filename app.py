@@ -351,7 +351,7 @@ def check_hourly_freshness(
         else candidate.date()
     )
     
-    )
+    
 
     if latest.date() != expected_date:
         if market_open_now and current_time < pd.Timestamp("10:15").time():
