@@ -146,7 +146,7 @@ def format_data_age(age: pd.Timedelta) -> str:
         return f"{days}d {hours}h {minutes}m {seconds}s"
 
     return f"{hours}h {minutes}m {seconds}s"
-    def to_ist_frame(frame: pd.DataFrame) -> pd.DataFrame:
+def to_ist_frame(frame: pd.DataFrame) -> pd.DataFrame:
     """Convert an intraday dataframe index to IST."""
     if frame is None or frame.empty:
         return pd.DataFrame(columns=OHLCV)
