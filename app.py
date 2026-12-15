@@ -1130,21 +1130,33 @@ else:
 ]
     
 
+
+# SIGNAL DISPLAY
+if market_is_open:
+    buy_title = "🟢 CURRENT SESSION BUY SIGNALS"
+    watch_title = "🟡 CURRENT SESSION WATCH SIGNALS"
+else:
+    buy_title = "🟢 PREVIOUS SESSION BUY SIGNALS"
+    watch_title = "🟡 PREVIOUS SESSION WATCH SIGNALS"
+
 # BUY SIGNALS
-if buy_rows:
-    st.subheader(f"🟢 BUY SIGNALS ({len(buy_rows)})")
-    for rank, row in enumerate(buy_rows, start=1):
+if display_buy_rows:
+    st.subheader(f"{buy_title} ({len(display_buy_rows)})")
+
+    for rank, row in enumerate(display_buy_rows, start=1):
         render_stock_card(row, rank)
 else:
-    st.info("No confirmed BUY signals.")
+    st.info("No BUY signals available for this session.")
 
 # WATCH SIGNALS
-if watch_rows:
-    st.subheader(f"🟡 WATCH SIGNALS ({len(watch_rows)})")
-    for rank, row in enumerate(watch_rows, start=1):
+if display_watch_rows:
+    st.subheader(f"{watch_title} ({len(display_watch_rows)})")
+
+    for rank, row in enumerate(display_watch_rows, start=1):
         render_stock_card(row, rank)
 else:
-    st.info("No WATCH signals.")
+    st.info("No WATCH signals available for this session.")
+    
     
 
 
