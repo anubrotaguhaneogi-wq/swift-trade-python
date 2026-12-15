@@ -243,6 +243,12 @@ def download_market_data(
             if not frame.empty:
                 if interval != "1d":
                     frame = to_ist_frame(frame)
+              
+                # Record actual application-side fetch time.
+                frame.attrs["yahoo_fetched_at_ist"] = (
+                now_ist().isoformat()
+                    )
+    
                 result[symbol] = frame
         except Exception:
             continue
