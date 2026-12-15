@@ -328,9 +328,14 @@ def check_hourly_freshness(
         and market_open <= current_time < market_close
     )
 
+ 
     candidate = current.normalize()
 
-    if not is_trading_day or current_time < market_open:
+    # Before 10:15, use the previous completed trading session.
+    if (
+        not is_trading_day
+        or current_time < pd.Timestamp("10:15").time()
+    ):
         candidate -= pd.Timedelta(days=1)
 
     while (
@@ -340,9 +345,12 @@ def check_hourly_freshness(
         candidate -= pd.Timedelta(days=1)
 
     expected_date = (
-        current.date() if is_trading_day
-        and current_time >= market_open
+        current.date()
+        if is_trading_day
+        and current_time >= pd.Timestamp("10:15").time()
         else candidate.date()
+    )
+    
     )
 
     if latest.date() != expected_date:
