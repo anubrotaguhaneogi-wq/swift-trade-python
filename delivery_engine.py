@@ -1,0 +1,406 @@
+
+"""
+Swift Trade - Delivery Engine
+Version: 1.0
+
+Purpose:
+- NSE delivery stock analysis
+- Fresh EMA 50 bullish crossover
+- EMA 20 trend confirmation
+- RSI and volume filters
+- Breakout confirmation
+- ATR-based stop loss and targets
+
+Input:
+Daily OHLCV DataFrame
+
+IMPORTANT:
+Pass completed daily candles only.
+This engine does not fetch market data.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+import pandas as pd
+import numpy as np
+
+
+# =====================================================
+# CONFIGURATION
+# =====================================================
+
+EMA_FAST = 20
+EMA_SLOW = 50
+
+RSI_PERIOD = 14
+ATR_PERIOD = 14
+
+VOLUME_LOOKBACK = 20
+BREAKOUT_LOOKBACK = 20
+
+RSI_MIN = 50
+RSI_MAX = 72
+
+MIN_VOLUME_RATIO = 1.20
+
+STOP_ATR_MULTIPLIER = 2.0
+TARGET_ATR_MULTIPLIER = 3.0
+
+MIN_REQUIRED_CANDLES = 80
+
+
+# =====================================================
+# DATA VALIDATION
+# =====================================================
+
+def validate_data(df: pd.DataFrame) -> pd.DataFrame:
+
+    if not isinstance(df, pd.DataFrame):
+        raise TypeError("Input must be a pandas DataFrame")
+
+    if df.empty:
+        raise ValueError("Market data is empty")
+
+    data = df.copy()
+
+    data.columns = [
+        str(column).strip().lower()
+        for column in data.columns
+    ]
+
+    required = ["open", "high", "low", "close", "volume"]
+
+    missing = [
+        column for column in required
+        if column not in data.columns
+    ]
+
+    if missing:
+        raise ValueError(
+            f"Missing required columns: {missing}"
+        )
+
+    for column in required:
+        data[column] = pd.to_numeric(
+            data[column],
+            errors="coerce"
+        )
+
+    data = data.dropna(subset=required)
+
+    data = data[
+        (data["close"] > 0)
+        & (data["high"] > 0)
+        & (data["low"] > 0)
+        & (data["volume"] >= 0)
+    ]
+
+    data = data.sort_index()
+
+    if len(data) < MIN_REQUIRED_CANDLES:
+        raise ValueError(
+            f"Need at least {MIN_REQUIRED_CANDLES} candles"
+        )
+
+    return data
+
+
+# =====================================================
+# INDICATORS
+# =====================================================
+
+def calculate_indicators(
+    df: pd.DataFrame
+) -> pd.DataFrame:
+
+    data = df.copy()
+
+    data["ema20"] = data["close"].ewm(
+        span=EMA_FAST,
+        adjust=False
+    ).mean()
+
+    data["ema50"] = data["close"].ewm(
+        span=EMA_SLOW,
+        adjust=False
+    ).mean()
+
+    # RSI
+    delta = data["close"].diff()
+
+    gain = delta.clip(lower=0)
+    loss = -delta.clip(upper=0)
+
+    avg_gain = gain.ewm(
+        alpha=1 / RSI_PERIOD,
+        adjust=False,
+        min_periods=RSI_PERIOD
+    ).mean()
+
+    avg_loss = loss.ewm(
+        alpha=1 / RSI_PERIOD,
+        adjust=False,
+        min_periods=RSI_PERIOD
+    ).mean()
+
+    rs = avg_gain / avg_loss.replace(0, np.nan)
+
+    data["rsi"] = 100 - (100 / (1 + rs))
+
+    data["rsi"] = data["rsi"].where(
+        avg_loss != 0,
+        100
+    )
+
+    # ATR
+    previous_close = data["close"].shift(1)
+
+    true_range = pd.concat(
+        [
+            data["high"] - data["low"],
+            (data["high"] - previous_close).abs(),
+            (data["low"] - previous_close).abs(),
+        ],
+        axis=1
+    ).max(axis=1)
+
+    data["atr"] = true_range.ewm(
+        alpha=1 / ATR_PERIOD,
+        adjust=False,
+        min_periods=ATR_PERIOD
+    ).mean()
+
+    # Volume ratio
+    data["average_volume"] = (
+        data["volume"]
+        .shift(1)
+        .rolling(VOLUME_LOOKBACK)
+        .mean()
+    )
+
+    data["volume_ratio"] = (
+        data["volume"]
+        / data["average_volume"].replace(0, np.nan)
+    )
+
+    # Previous resistance excludes current candle
+    data["previous_resistance"] = (
+        data["high"]
+        .shift(1)
+        .rolling(BREAKOUT_LOOKBACK)
+        .max()
+    )
+
+    return data
+
+
+# =====================================================
+# DELIVERY ANALYSIS
+# =====================================================
+
+def analyze_delivery(
+    symbol: str,
+    df: pd.DataFrame
+) -> dict[str, Any]:
+
+    symbol = str(symbol).strip().upper()
+
+    if not symbol:
+        raise ValueError("Symbol cannot be empty")
+
+    data = validate_data(df)
+    data = calculate_indicators(data)
+
+    latest = data.iloc[-1]
+    previous = data.iloc[-2]
+
+    required_values = [
+        latest["close"],
+        latest["ema20"],
+        latest["ema50"],
+        latest["rsi"],
+        latest["atr"],
+        latest["volume_ratio"],
+        latest["previous_resistance"],
+        previous["ema50"],
+    ]
+
+    if any(pd.isna(value) for value in required_values):
+        raise ValueError(
+            "Insufficient valid indicator data"
+        )
+
+    close = float(latest["close"])
+    ema20 = float(latest["ema20"])
+    ema50 = float(latest["ema50"])
+
+    rsi = float(latest["rsi"])
+    atr = float(latest["atr"])
+
+    volume_ratio = float(latest["volume_ratio"])
+    resistance = float(latest["previous_resistance"])
+
+    previous_close = float(previous["close"])
+    previous_ema50 = float(previous["ema50"])
+
+    # -------------------------------------------------
+    # SIGNAL CONDITIONS
+    # -------------------------------------------------
+
+    fresh_ema50_cross = (
+        previous_close <= previous_ema50
+        and close > ema50
+    )
+
+    trend_confirmed = (
+        close > ema20 > ema50
+    )
+
+    rsi_confirmed = (
+        RSI_MIN <= rsi <= RSI_MAX
+    )
+
+    volume_confirmed = (
+        volume_ratio >= MIN_VOLUME_RATIO
+    )
+
+    breakout_confirmed = (
+        close > resistance
+    )
+
+    # -------------------------------------------------
+    # QUALITY SCORE
+    # -------------------------------------------------
+
+    conditions = {
+        "fresh_ema50_cross": fresh_ema50_cross,
+        "trend_confirmed": trend_confirmed,
+        "rsi_confirmed": rsi_confirmed,
+        "volume_confirmed": volume_confirmed,
+        "breakout_confirmed": breakout_confirmed,
+    }
+
+    score = sum(conditions.values())
+
+    # BUY requires all five conditions
+    if score == 5:
+        signal = "BUY"
+
+    elif score >= 3:
+        signal = "WAIT"
+
+    else:
+        signal = "NO_TRADE"
+
+    # -------------------------------------------------
+    # RISK LEVELS
+    # -------------------------------------------------
+
+    stop_loss = round(
+        close - (atr * STOP_ATR_MULTIPLIER),
+        2
+    )
+
+    target = round(
+        close + (atr * TARGET_ATR_MULTIPLIER),
+        2
+    )
+
+    risk = close - stop_loss
+    reward = target - close
+
+    risk_reward = (
+        round(reward / risk, 2)
+        if risk > 0 else None
+    )
+
+    if signal != "BUY":
+        stop_loss = None
+        target = None
+        risk_reward = None
+
+    # -------------------------------------------------
+    # RESULT
+    # -------------------------------------------------
+
+    return {
+        "symbol": symbol,
+        "signal": signal,
+        "strategy": "DELIVERY_EMA50_CROSS",
+        "timeframe": "1D",
+        "score": f"{score}/5",
+        "conditions": conditions,
+        "price": round(close, 2),
+        "ema20": round(ema20, 2),
+        "ema50": round(ema50, 2),
+        "rsi": round(rsi, 2),
+        "volume_ratio": round(volume_ratio, 2),
+        "atr": round(atr, 2),
+        "stop_loss": stop_loss,
+        "target": target,
+        "risk_reward": risk_reward,
+        "candle_date": str(data.index[-1]),
+        "data_candle_count": len(data),
+        "status": "ANALYSIS_COMPLETE",
+    }
+
+
+# =====================================================
+# MULTI-STOCK SCANNER
+# =====================================================
+
+def scan_delivery_market(
+    market_data: dict[str, pd.DataFrame]
+) -> list[dict[str, Any]]:
+
+    results = []
+
+    for symbol, df in market_data.items():
+
+        try:
+            result = analyze_delivery(
+                symbol=symbol,
+                df=df
+            )
+
+            results.append(result)
+
+        except Exception as error:
+
+            results.append({
+                "symbol": str(symbol).upper(),
+                "signal": "ERROR",
+                "error": str(error),
+            })
+
+    priority = {
+        "BUY": 0,
+        "WAIT": 1,
+        "NO_TRADE": 2,
+        "ERROR": 3,
+    }
+
+    results.sort(
+        key=lambda item: (
+            priority.get(item.get("signal"), 4),
+            -int(
+                str(item.get("score", "0/5"))
+                .split("/")[0]
+            ) if item.get("score") else 0
+        )
+    )
+
+    return results
+
+
+# =====================================================
+# SELF TEST
+# =====================================================
+
+if __name__ == "__main__":
+
+    print("Swift Trade Delivery Engine")
+    print("Import this module and pass daily OHLCV data.")
+    print("Live market data is not fetched by this file.")
+  
