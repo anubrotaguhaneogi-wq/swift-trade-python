@@ -71,7 +71,7 @@ SECTORS = {
     ],
     "IT": [
         "TCS", "INFY", "HCLTECH", "WIPRO", "TECHM",
-        "LTIM", "PERSISTENT", "COFORGE", "MPHASIS",
+       "LTM", "PERSISTENT", "COFORGE", "MPHASIS", 
     ],
     "Auto": [
         "MARUTI", "M&M", "BAJAJ-AUTO", "EICHERMOT",
