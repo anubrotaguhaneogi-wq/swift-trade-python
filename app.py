@@ -1046,7 +1046,24 @@ with st.sidebar:
         "Educational purposes only."
     )
 
+# ---------------------- SCANNER NAVIGATION -------------------
+with st.sidebar:
+    st.markdown("### Select Scanner")
+    selected_scanner = st.radio(
+        "Trading Mode",
+        options=["Intraday", "Delivery", "Commodity"],
+        index=1,
+        key="selected_scanner",
+    )
 
+# Delivery is the only connected scanner.
+if selected_scanner != "Delivery":
+    render_header()
+    st.info(
+        f"{selected_scanner} Scanner is not connected yet. "
+        "Its engine must be added before scanning."
+    )
+    st.stop()
 # Auto-refresh is optional. If the package is missing, manual scanning
 # remains available and the app does not crash.
 if auto_refresh:
