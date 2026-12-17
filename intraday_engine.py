@@ -57,6 +57,19 @@ REQUIRED_COLUMNS = [
     "Open", "High", "Low", "Close", "Volume"
 ]
 
+SECTORS = {
+    "Bank": ["KOTAKBANK", "ICICIBANK", "SBIN", "HDFCBANK", "AXISBANK"],
+    "IT": ["TCS", "HCLTECH", "INFY", "WIPRO", "TECHM"],
+    "Auto": ["M&M", "MARUTI", "BAJAJ-AUTO", "EICHERMOT"],
+    "Pharma": ["DRREDDY", "DIVISLAB", "SUNPHARMA", "CIPLA"],
+    "Energy": ["RELIANCE", "ONGC", "COALINDIA", "NTPC"],
+    "FMCG": ["ITC", "HINDUNILVR", "NESTLEIND", "BRITANNIA"],
+    "Metal": ["TATASTEEL", "JSWSTEEL", "HINDALCO", "VEDL"],
+    "PSU": ["BEL", "HAL", "IRFC", "RVNL"],
+    "Defence": ["HAL", "BEL", "BHEL", "MAZDOCK"],
+    "Others": ["ASIANPAINT", "TITAN", "TRENT", "ADANIENT", "LT"]
+}
+
 
 # ============================================================
 # 02. RESULT MODEL
