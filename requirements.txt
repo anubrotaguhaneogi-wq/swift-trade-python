@@ -4,3 +4,9 @@ yfinance
 pandas
 numpy
 streamlit-autorefresh
+
+smartapi-python
+pyotp
+logzero
+websocket-client
+pycryptodome
