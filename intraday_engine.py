@@ -276,6 +276,56 @@ def analyze_trend(
         ),
     }
 
+# ============================================================
+# 06. 15M SETUP ANALYSIS
+# ============================================================
+
+def analyze_setup(
+    fifteen_min: pd.DataFrame,
+) -> Dict[str, Any]:
+
+    df = calculate_indicators(fifteen_min)
+
+    if df.empty:
+        return {
+            "valid": False,
+            "bullish": False,
+            "score": 0,
+            "reason": "Invalid 15M data",
+        }
+
+    candle = df.iloc[-1]
+    previous = df.iloc[-2]
+
+    conditions = {
+        "trend": (
+            candle["Close"] > candle["EMA20"]
+            and candle["EMA20"] > candle["EMA50"]
+        ),
+        "momentum": candle["Close"] > previous["Close"],
+        "macd": candle["MACD"] > candle["MACD_SIGNAL"],
+        "rsi": RSI_MIN <= candle["RSI"] <= RSI_MAX,
+        "volume": candle["VOLUME_RATIO"] >= MIN_VOLUME_RATIO,
+    }
+
+    score = sum(conditions.values())
+    bullish = score >= 4
+
+    return {
+        "valid": True,
+        "bullish": bullish,
+        "score": int(score),
+        "conditions": conditions,
+        "price": float(candle["Close"]),
+        "rsi": float(candle["RSI"]),
+        "volume_ratio": float(candle["VOLUME_RATIO"]),
+        "reason": (
+            "15M bullish setup confirmed"
+            if bullish
+            else "15M setup not confirmed"
+        ),
+}
+    
 
 # ============================================================
 # 06. ENGINE STATUS
