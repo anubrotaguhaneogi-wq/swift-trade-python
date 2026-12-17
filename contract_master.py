@@ -302,7 +302,31 @@ class ContractMaster:
                 "success": False,
                 "message": str(exc),
         }
-            
+    
+    # --------------------------------------------------------
+    # REFRESH ANGEL ONE CONTRACT MASTER
+    # --------------------------------------------------------
+
+    def refresh_angelone_master(self) -> dict:
+
+        download_result = self.download_angelone_master()
+
+        if not download_result["success"]:
+            return download_result
+
+        import_result = self.import_angelone_json(
+            download_result["file"]
+        )
+
+        return {
+            "success": import_result["success"],
+            "message": "Angel One master refresh completed",
+            "downloaded_records": download_result["count"],
+            "imported": import_result["imported"],
+            "rejected": import_result["rejected"],
+            "errors": import_result["errors"],
+            }
+        
     def register(
         self,
         data: dict,
