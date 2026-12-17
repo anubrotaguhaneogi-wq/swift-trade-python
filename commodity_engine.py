@@ -135,6 +135,7 @@ class CommoditySignal:
 # 04. DATA VALIDATION
 # ============================================================
 
+
 def validate_data(
     frame: Optional[pd.DataFrame],
 ) -> bool:
@@ -154,6 +155,25 @@ def validate_data(
     ):
         return False
 
+    # Validate candle timestamps
+    try:
+        timestamps = pd.to_datetime(
+            frame.index,
+            errors="coerce",
+        )
+    except (TypeError, ValueError):
+        return False
+
+    if timestamps.isna().any():
+        return False
+
+    if timestamps.has_duplicates:
+        return False
+
+    if not timestamps.is_monotonic_increasing:
+        return False
+
+    # Validate numeric OHLCV data
     try:
         values = frame[REQUIRED_COLUMNS].to_numpy(
             dtype=float
@@ -164,9 +184,14 @@ def validate_data(
     if not np.isfinite(values).all():
         return False
 
+    # Validate prices and volume
+    if (frame[["Open", "High", "Low", "Close"]] <= 0).any().any():
+        return False
+
     if (frame["Volume"] < 0).any():
         return False
 
+    # Validate candle structure
     if (frame["High"] < frame["Low"]).any():
         return False
 
@@ -183,7 +208,7 @@ def validate_data(
         return False
 
     return True
-
+    
 
 # ============================================================
 # 05. TIMESTAMP AND FRESHNESS
