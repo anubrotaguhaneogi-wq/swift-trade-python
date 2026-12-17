@@ -11,6 +11,7 @@ Never invents contract specifications.
 from __future__ import annotations
 
 import json
+import urllib.request
 from dataclasses import dataclass, asdict
 from pathlib import Path
 from typing import Dict, List, Optional
@@ -245,6 +246,62 @@ class ContractMaster:
             "rejected": len(rejected),
             "errors": rejected[:100],
             }
+    
+    # --------------------------------------------------------
+    # DOWNLOAD ANGEL ONE MASTER
+    # --------------------------------------------------------
+
+    def download_angelone_master(
+        self,
+        file_path: str = "data/angelone_master.json",
+    ) -> dict:
+
+        url = (
+            "https://margincalculator.angelbroking.com/"
+            "OpenAPI_File/files/OpenAPIScripMaster.json"
+        )
+
+        path = Path(file_path)
+
+        try:
+            path.parent.mkdir(
+                parents=True,
+                exist_ok=True,
+            )
+
+            request = urllib.request.Request(
+                url,
+                headers={"User-Agent": "Mozilla/5.0"},
+            )
+
+            with urllib.request.urlopen(
+                request,
+                timeout=30,
+            ) as response:
+                content = response.read()
+
+            records = json.loads(content)
+
+            if not isinstance(records, list):
+                raise ValueError(
+                    "Invalid master JSON format"
+                )
+
+            with path.open("wb") as file:
+                file.write(content)
+
+            return {
+                "success": True,
+                "message": "Angel One master downloaded",
+                "count": len(records),
+                "file": str(path),
+            }
+
+        except Exception as exc:
+            return {
+                "success": False,
+                "message": str(exc),
+        }
             
     def register(
         self,
