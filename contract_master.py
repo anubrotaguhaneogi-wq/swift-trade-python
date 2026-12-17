@@ -137,6 +137,115 @@ class ContractMaster:
     # REGISTER INSTRUMENT
     # --------------------------------------------------------
 
+    # --------------------------------------------------------
+    # IMPORT ANGEL ONE MASTER JSON
+    # --------------------------------------------------------
+
+    def import_angelone_json(
+        self,
+        file_path: str,
+    ) -> dict:
+
+        path = Path(file_path)
+
+        if not path.is_file():
+            return {
+                "success": False,
+                "message": "Angel One master file not found",
+            }
+
+        try:
+            with path.open("r", encoding="utf-8") as file:
+                records = json.load(file)
+
+        except Exception as exc:
+            return {
+                "success": False,
+                "message": str(exc),
+            }
+
+        if not isinstance(records, list):
+            return {
+                "success": False,
+                "message": "Invalid Angel One master format",
+            }
+
+        imported = 0
+        rejected = []
+
+        exchange_map = {
+            "nse_cm": "NSE",
+            "nse": "NSE",
+            "mcx_fo": "MCX",
+            "mcx": "MCX",
+        }
+
+        for index, item in enumerate(records):
+
+            if not isinstance(item, dict):
+                continue
+
+            exchange = exchange_map.get(
+                str(item.get("exch_seg", "")).lower()
+            )
+
+            if exchange is None:
+                continue
+
+            expiry = item.get("expiry") or None
+
+            if expiry:
+                try:
+                    expiry = pd.to_datetime(
+                        expiry,
+                        format="%d%b%Y",
+                    ).strftime("%Y-%m-%d")
+                except (ValueError, TypeError):
+                    rejected.append({
+                        "row": index,
+                        "reason": "Invalid expiry",
+                    })
+                    continue
+
+            data = {
+                "symbol": item.get("symbol"),
+                "exchange": exchange,
+                "instrument_type": (
+                    item.get("instrumenttype") or "UNKNOWN"
+                ),
+                "tick_size": item.get("tick_size"),
+                "lot_size": item.get("lotsize"),
+                "expiry": expiry,
+                "broker_symbol": item.get("symbol"),
+                "token": item.get("token"),
+                "underlying": item.get("name"),
+                "source": "ANGEL_ONE_MASTER",
+            }
+
+            if not data["token"]:
+                rejected.append({
+                    "row": index,
+                    "reason": "Missing token",
+                })
+                continue
+
+            result = self.register(data)
+
+            if result["success"]:
+                imported += 1
+            else:
+                rejected.append({
+                    "row": index,
+                    "reason": result["message"],
+                })
+
+        return {
+            "success": imported > 0,
+            "imported": imported,
+            "rejected": len(rejected),
+            "errors": rejected[:100],
+            }
+            
     def register(
         self,
         data: dict,
