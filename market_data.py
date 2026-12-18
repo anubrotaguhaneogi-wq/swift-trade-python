@@ -518,29 +518,62 @@ class YahooProvider(MarketDataProvider):
 
         ticker = yahoo_symbol(symbol)
 
-        data = yf.download(
-            ticker,
-            period=YAHOO_PERIODS[timeframe],
-            interval=TIMEFRAME_INTERVALS[timeframe],
-            auto_adjust=False,
-            progress=False,
-            threads=False,
-        )
+        max_attempts = 3
+        last_error = None
 
-        if data is None or data.empty:
-            raise RuntimeError(
-                f"No Yahoo data returned for {ticker}"
-            )
+        for attempt in range(max_attempts):
 
-        result = clean_ohlcv(data)
+            try:
+                logger.info(
+                    "Yahoo download: %s %s attempt %s/%s",
+                    ticker,
+                    timeframe,
+                    attempt + 1,
+                    max_attempts,
+                )
 
-        if result.empty:
-            raise RuntimeError(
-                f"Invalid Yahoo OHLCV for {ticker}"
-            )
+                data = yf.download(
+                    ticker,
+                    period=YAHOO_PERIODS[timeframe],
+                    interval=TIMEFRAME_INTERVALS[timeframe],
+                    auto_adjust=False,
+                    progress=False,
+                    threads=False,
+                    timeout=20,
+                )
 
-        return result
+                if data is None or data.empty:
+                    raise RuntimeError(
+                        f"No Yahoo data returned for {ticker}"
+                    )
 
+                result = clean_ohlcv(data)
+
+                if result.empty:
+                    raise RuntimeError(
+                        f"Invalid Yahoo OHLCV for {ticker}"
+                    )
+
+                return result
+
+            except Exception as exc:
+                last_error = exc
+
+                logger.warning(
+                    "Yahoo attempt %s failed for %s: %s",
+                    attempt + 1,
+                    ticker,
+                    exc,
+                )
+
+                if attempt < max_attempts - 1:
+                    time.sleep(1 + attempt)
+
+        raise RuntimeError(
+            f"Yahoo download failed after "
+            f"{max_attempts} attempts for {ticker}: "
+            f"{last_error}"
+        ) from last_error
 
 # ============================================================
 # 11. BROKER PROVIDER INTERFACE
