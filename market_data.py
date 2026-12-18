@@ -646,6 +646,7 @@ class MarketDataManager:
 
         self.cache.clear()
 
+    
     def get_data(
         self,
         symbol: str,
@@ -654,12 +655,11 @@ class MarketDataManager:
     ) -> MarketDataResult:
 
         try:
-
             symbol = normalize_symbol(symbol)
 
             if timeframe not in TIMEFRAME_INTERVALS:
                 raise ValueError(
-                    "Unsupported timeframe"
+                    f"Unsupported timeframe: {timeframe}"
                 )
 
             cache_key = (
@@ -668,31 +668,63 @@ class MarketDataManager:
                 self.provider_name,
             )
 
-            current_time = time.time()
-
             cached = self.cache.get(cache_key)
-
+            current_time = time.time()
             ttl = CACHE_TTL_SECONDS[timeframe]
 
-            if (
-                cached
+            use_cache = (
+                cached is not None
                 and not force_refresh
                 and current_time - cached["time"] < ttl
-            ):
+                and isinstance(
+                    cached.get("data"),
+                    pd.DataFrame,
+                )
+                and not cached["data"].empty
+            )
 
+            if use_cache:
                 frame = cached["data"].copy()
+                data_source = "CACHE"
 
             else:
-
                 frame = self.provider.fetch(
                     symbol,
                     timeframe,
                 )
 
+                if (
+                    frame is None
+                    or not isinstance(frame, pd.DataFrame)
+                    or frame.empty
+                ):
+                    raise RuntimeError(
+                        "Provider returned empty market data"
+                    )
+
+                frame = clean_ohlcv(frame)
+
+                if frame.empty:
+                    raise RuntimeError(
+                        "Invalid OHLCV market data"
+                    )
+
                 self.cache[cache_key] = {
-                    "time": current_time,
+                    "time": time.time(),
                     "data": frame.copy(),
                 }
+
+                data_source = "LIVE"
+
+            frame = completed_candles(
+                frame,
+                timeframe,
+            )
+
+            if frame.empty:
+                raise RuntimeError(
+                    "No completed candles available"
+                )
 
             freshness = check_data_freshness(
                 frame,
@@ -708,7 +740,9 @@ class MarketDataManager:
                 timeframe=timeframe,
                 provider=self.provider_name,
                 success=True,
-                message=freshness["reason"],
+                message=(
+                    f"{data_source}: {freshness['reason']}"
+                ),
                 data=frame,
                 fetched_at=now_ist().isoformat(),
                 latest_candle=latest.isoformat(),
@@ -732,7 +766,8 @@ class MarketDataManager:
                 provider=self.provider_name,
                 success=False,
                 message=str(exc),
-            )
+    )
+            
 
 
 # ============================================================
