@@ -669,7 +669,7 @@ class MarketDataManager:
             )
 
             cached = self.cache.get(cache_key)
-            current_time = time.time()
+            "time": current_time,
             ttl = CACHE_TTL_SECONDS[timeframe]
 
             use_cache = (
