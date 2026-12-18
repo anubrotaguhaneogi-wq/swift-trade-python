@@ -423,41 +423,64 @@ def completed_candles(
     current: Optional[pd.Timestamp] = None,
 ) -> pd.DataFrame:
 
+    if timeframe not in TIMEFRAME_INTERVALS:
+        return pd.DataFrame()
+
     if frame is None or frame.empty:
+        return pd.DataFrame()
+
+    if not isinstance(frame.index, pd.DatetimeIndex):
         return pd.DataFrame()
 
     current = normalize_timestamp(
         current or now_ist()
     )
 
-    duration = {
+    frame = frame.copy()
+
+    normalized_index = pd.DatetimeIndex([
+        normalize_timestamp(ts)
+        for ts in frame.index
+    ])
+
+    frame.index = normalized_index
+    frame = frame.sort_index()
+
+    if timeframe == "1d":
+        today = current.normalize()
+        market_close = today + pd.Timedelta(
+            hours=15, minutes=30
+        )
+
+        candle_dates = frame.index.normalize()
+
+        completed = (
+            (candle_dates < today)
+            | (
+                (candle_dates == today)
+                & (current >= market_close)
+            )
+        )
+
+        return frame.loc[completed].copy()
+
+    durations = {
         "1m": pd.Timedelta(minutes=1),
         "5m": pd.Timedelta(minutes=5),
         "15m": pd.Timedelta(minutes=15),
         "1h": pd.Timedelta(hours=1),
-        "1d": None,
-    }.get(timeframe)
+    }
 
-    if timeframe not in TIMEFRAME_INTERVALS:
-        return pd.DataFrame()
+    duration = durations.get(timeframe)
 
     if duration is None:
-        if timeframe == "1d":
-            cutoff = (
-                current.normalize()
-                + pd.Timedelta(hours=15, minutes=30)
-            )
-            return frame.loc[
-                frame.index + pd.Timedelta(days=1) <= cutoff
-            ].copy()
-
         return pd.DataFrame()
 
-    candle_end = frame.index + duration
+    candle_close = frame.index + duration
 
-    return frame.loc[
-        candle_end <= current
-    ].copy()
+    completed = candle_close <= current
+
+    return frame.loc[completed].copy()
 
 
 # ============================================================
