@@ -362,32 +362,53 @@ def check_data_freshness(
             "reason": "No market data",
         }
 
-    current = current or now_ist()
-
-    current = normalize_timestamp(current)
+    current = normalize_timestamp(
+        current or now_ist()
+    )
 
     latest = normalize_timestamp(
         frame.index[-1]
     )
 
-    age = max(
-        0.0,
-        (current - latest).total_seconds() / 60,
-    )
+    durations = {
+        "1m": pd.Timedelta(minutes=1),
+        "5m": pd.Timedelta(minutes=5),
+        "15m": pd.Timedelta(minutes=15),
+        "1h": pd.Timedelta(hours=1),
+        "1d": pd.Timedelta(hours=15, minutes=30),
+    }
+
+    if timeframe == "1d":
+        candle_close = (
+            latest.normalize()
+            + durations["1d"]
+        )
+    else:
+        candle_close = (
+            latest + durations[timeframe]
+        )
+
+    age = (
+        current - candle_close
+    ).total_seconds() / 60
 
     limit = MAX_DATA_AGE_MINUTES[timeframe]
 
-    fresh = age <= limit
+    fresh = (
+        age >= 0
+        and age <= limit
+    )
 
     return {
         "fresh": fresh,
         "age_minutes": round(age, 2),
         "maximum_age_minutes": limit,
         "latest_candle": latest.isoformat(),
+        "candle_close": candle_close.isoformat(),
         "reason": (
             "Data within configured age limit"
             if fresh
-            else "Data exceeds configured age limit"
+            else "Data is stale or candle is not completed"
         ),
     }
 
