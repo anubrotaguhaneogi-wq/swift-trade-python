@@ -243,10 +243,24 @@ def clean_ohlcv(
 
     df = frame.copy()
 
-    if isinstance(df.columns, pd.MultiIndex):
-        df.columns = [
-            col[0] for col in df.columns
-        ]
+  if isinstance(df.columns, pd.MultiIndex):
+    required_names = set(REQUIRED_COLUMNS)
+    selected_level = None
+
+    for level in range(df.columns.nlevels):
+        level_names = {
+            str(value).strip().title()
+            for value in df.columns.get_level_values(level)
+        }
+
+        if required_names.issubset(level_names):
+            selected_level = level
+            break
+
+    if selected_level is None:
+        return pd.DataFrame()
+
+    df.columns = df.columns.get_level_values(selected_level)
 
     df.columns = [
         str(col).strip().title()
