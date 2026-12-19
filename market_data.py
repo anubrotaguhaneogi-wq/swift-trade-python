@@ -167,24 +167,31 @@ def _latest_expected_close(current: pd.Timestamp, timeframe: str) -> pd.Timestam
     if timeframe == "1d":
         if is_nse_trading_day(day) and current >= _session_close(day):
             return _session_close(day)
+
         prior = _previous_trading_day(day)
         return _session_close(prior)
 
     minutes = BAR_MINUTES[timeframe]
 
-    if not is_nse_trading_day(day) or current < _session_open(day):
+    def previous_session_close() -> pd.Timestamp:
         prior = _previous_trading_day(day)
-        # Last full interval close before/at 15:30
         count = (15 * 60 + 30 - (9 * 60 + 15)) // minutes
         return _session_open(prior) + pd.Timedelta(minutes=count * minutes)
 
+    if not is_nse_trading_day(day) or current < _session_open(day):
+        return previous_session_close()
+
     elapsed = (current - _session_open(day)).total_seconds() / 60
-    completed_count = max(0, int(elapsed // minutes))
+    completed_count = int(elapsed // minutes)
 
-    close = _session_open(day) + pd.Timedelta(minutes=completed_count * minutes)
-    session_close = _session_close(day)
+    if completed_count <= 0:
+        return previous_session_close()
 
-    return min(close, session_close)
+    close = _session_open(day) + pd.Timedelta(
+        minutes=completed_count * minutes
+    )
+
+    return min(close, _session_close(day))
 
 
 def normalize_symbol(symbol: str) -> str:
