@@ -243,7 +243,7 @@ def clean_ohlcv(
 
     df = frame.copy()
 
-  if isinstance(df.columns, pd.MultiIndex):
+     if isinstance(df.columns, pd.MultiIndex):
     required_names = set(REQUIRED_COLUMNS)
     selected_level = None
 
