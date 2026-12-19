@@ -520,15 +520,23 @@ class MarketDataManager:
                 self.cache.clear()
                 return
 
-            normalized = normalize_symbol(symbol) if symbol else None
+            
+        with self._lock:
+            normalized = (
+                normalize_symbol(symbol)
+                if symbol is not None
+                else None
+            )
+
             keys = [
                 key for key in self.cache
                 if (normalized is None or key[0] == normalized)
                 and (timeframe is None or key[1] == timeframe)
             ]
+
             for key in keys:
                 self.cache.pop(key, None)
-
+                
     def _get_cached(self, key: tuple, ttl: int) -> Optional[pd.DataFrame]:
         with self._lock:
             item = self.cache.get(key)
