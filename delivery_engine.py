@@ -152,7 +152,9 @@ def calculate_indicators(
         avg_loss != 0,
         100
     )
-
+    data["rsi"] = data["rsi"].mask(
+        (avg_gain == 0) & (avg_loss == 0), 50
+    )
     # ATR
     previous_close = data["close"].shift(1)
 
