@@ -89,12 +89,18 @@ def validate_data(df: pd.DataFrame) -> pd.DataFrame:
 
     data = data.dropna(subset=required)
 
-    data = data[
-        (data["close"] > 0)
-        & (data["high"] > 0)
-        & (data["low"] > 0)
-        & (data["volume"] >= 0)
-    ]
+          data = data[
+            (data["open"] > 0)
+            & (data["high"] > 0)
+            & (data["low"] > 0)
+            & (data["close"] > 0)
+            & (data["volume"] >= 0)
+            & (data["high"] >= data["low"])
+            & (data["high"] >= data["open"])
+            & (data["high"] >= data["close"])
+            & (data["low"] <= data["open"])
+            & (data["low"] <= data["close"])
+        ]
 
     data = data.sort_index()
 
