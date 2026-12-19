@@ -1,208 +1,184 @@
+"""SWIFT TRADE | Dynamic Market Data Engine
 
+Provider-agnostic market data layer for NSE scanners.
+Only completed candles are returned. This module never places orders.
 """
-SWIFT TRADE | PROFESSIONAL MARKET DATA ENGINE
-Version: 1.0.0
-
-Supports:
-- Historical and intraday market data
-- Yahoo Finance provider
-- Broker provider interface
-- OHLCV validation and cleaning
-- Candle freshness checks
-- Completed candle filtering
-- Multi-timeframe data access
-- Provider health monitoring
-
-No broker orders are placed by this module.
-"""
-
 from __future__ import annotations
 
-import time
 import logging
+import os
+import threading
+import time
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
-from datetime import datetime
-from typing import Dict, Optional, Any
+from datetime import date, datetime, time as dt_time, timedelta
+from typing import Any, Dict, Iterable, Optional
 
-import pandas as pd
 import numpy as np
-import yfinance as yf
+import pandas as pd
+try:
+    import yfinance as yf
+except ImportError:  # Broker-provider use and offline tests do not require yfinance.
+    yf = None
 
-
-# ============================================================
-# 01. ENGINE CONFIGURATION
-# ============================================================
-
+# -----------------------------------------------------------------------------
+# 1. CONFIGURATION
+# -----------------------------------------------------------------------------
 ENGINE_NAME = "SWIFT TRADE MARKET DATA"
-ENGINE_VERSION = "1.0.0"
-
+ENGINE_VERSION = "2.0.0"
 IST = "Asia/Kolkata"
+MARKET_OPEN = dt_time(9, 15)
+MARKET_CLOSE = dt_time(15, 30)
+TIMEFRAME_INTERVALS = {"1m": "1m", "5m": "5m", "15m": "15m", "1h": "60m", "1d": "1d"}
+YAHOO_PERIODS = {"1m": "5d", "5m": "5d", "15m": "1mo", "1h": "3mo", "1d": "1y"}
+REQUIRED_COLUMNS = ["Open", "High", "Low", "Close", "Volume"]
+BAR_MINUTES = {"1m": 1, "5m": 5, "15m": 15, "1h": 60}
+MAX_DATA_AGE_MINUTES = {"1m": 5, "5m": 12, "15m": 35, "1h": 100, "1d": 1560}
+CACHE_TTL_SECONDS = {"1m": 15, "5m": 30, "15m": 60, "1h": 120, "1d": 300}
+YAHOO_MAX_ATTEMPTS = 3
+YAHOO_TIMEOUT_SECONDS = 20
+RETRY_BASE_SECONDS = 1.0
 
-TIMEFRAME_INTERVALS = {
-    "1m": "1m",
-    "5m": "5m",
-    "15m": "15m",
-    "1h": "60m",
-    "1d": "1d",
+# Optional comma-separated YYYY-MM-DD list.
+NSE_HOLIDAYS = {
+    value.strip() for value in os.getenv("NSE_HOLIDAYS", "").split(",") if value.strip()
 }
 
-YAHOO_PERIODS = {
-    "1m": "5d",
-    "5m": "5d",
-    "15m": "1mo",
-    "1h": "3mo",
-    "1d": "1y",
-}
-
-REQUIRED_COLUMNS = [
-    "Open",
-    "High",
-    "Low",
-    "Close",
-    "Volume",
-]
-
-MAX_DATA_AGE_MINUTES = {
-    "1m": 5,
-    "5m": 10,
-    "15m": 25,
-    "1h": 90,
-    "1d": 1500,
-}
-
-CACHE_TTL_SECONDS = {
-    "1m": 15,
-    "5m": 30,
-    "15m": 60,
-    "1h": 120,
-    "1d": 300,
-}
-
-logging.basicConfig(level=logging.INFO)
-
+logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"))
 logger = logging.getLogger("swift_trade.market_data")
 
 
-# ============================================================
-# 02. DATA RESULT MODEL
-# ============================================================
-
+# -----------------------------------------------------------------------------
+# 2. RESULT MODEL
+# -----------------------------------------------------------------------------
 @dataclass
 class MarketDataResult:
-
     symbol: str
     timeframe: str
     provider: str
-
     success: bool
     message: str
-
     data: Optional[pd.DataFrame] = None
-
     fetched_at: Optional[str] = None
     latest_candle: Optional[str] = None
-
     age_minutes: Optional[float] = None
     is_fresh: bool = False
+    data_source: Optional[str] = None
 
     def to_dict(self) -> Dict[str, Any]:
-
         return {
-            "symbol": self.symbol,
-            "timeframe": self.timeframe,
-            "provider": self.provider,
-            "success": self.success,
-            "message": self.message,
-            "fetched_at": self.fetched_at,
-            "latest_candle": self.latest_candle,
-            "age_minutes": self.age_minutes,
-            "is_fresh": self.is_fresh,
+            "symbol": self.symbol, "timeframe": self.timeframe,
+            "provider": self.provider, "success": self.success,
+            "message": self.message, "fetched_at": self.fetched_at,
+            "latest_candle": self.latest_candle, "age_minutes": self.age_minutes,
+            "is_fresh": self.is_fresh, "data_source": self.data_source,
         }
 
 
-# ============================================================
-# 03. TIME ENGINE
-# ============================================================
-
+# -----------------------------------------------------------------------------
+# 3. TIME AND NSE SESSION HELPERS
+# -----------------------------------------------------------------------------
 def now_ist() -> pd.Timestamp:
-
     return pd.Timestamp.now(tz=IST)
 
 
-def normalize_timestamp(
-    timestamp: Any,
-) -> pd.Timestamp:
-
-    value = pd.Timestamp(timestamp)
-
-    if value.tzinfo is None:
-        return value.tz_localize(IST)
-
-    return value.tz_convert(IST)
+def normalize_timestamp(value: Any) -> pd.Timestamp:
+    ts = pd.Timestamp(value)
+    if ts.tzinfo is None:
+        return ts.tz_localize(IST)
+    return ts.tz_convert(IST)
 
 
-# ============================================================
-# 04. SYMBOL NORMALIZATION
-# ============================================================
+def _as_date(value: Any) -> date:
+    return normalize_timestamp(value).date()
 
-def normalize_symbol(
-    symbol: str,
-) -> str:
 
+def is_nse_trading_day(day: date) -> bool:
+    return day.weekday() < 5 and day.isoformat() not in NSE_HOLIDAYS
+
+
+def _previous_trading_day(day: date) -> date:
+    candidate = day - timedelta(days=1)
+    for _ in range(15):
+        if is_nse_trading_day(candidate):
+            return candidate
+        candidate -= timedelta(days=1)
+    return day - timedelta(days=1)
+
+
+def _session_open(day: date) -> pd.Timestamp:
+    return pd.Timestamp(datetime.combine(day, MARKET_OPEN), tz=IST)
+
+
+def _session_close(day: date) -> pd.Timestamp:
+    return pd.Timestamp(datetime.combine(day, MARKET_CLOSE), tz=IST)
+
+
+def _latest_expected_close(current: pd.Timestamp, timeframe: str) -> pd.Timestamp:
+    """Return expected close time of latest completed regular-session candle."""
+    current = normalize_timestamp(current)
+    day = current.date()
+
+    if timeframe == "1d":
+        if is_nse_trading_day(day) and current >= _session_close(day):
+            return _session_close(day)
+
+        prior = _previous_trading_day(day)
+        return _session_close(prior)
+
+    minutes = BAR_MINUTES[timeframe]
+
+    if not is_nse_trading_day(day) or current < _session_open(day):
+        prior = _previous_trading_day(day)
+
+        # Last full interval close before/at 15:30.
+        count = (15 * 60 + 30 - (9 * 60 + 15)) // minutes
+
+        return _session_open(prior) + pd.Timedelta(minutes=count * minutes)
+
+    elapsed = (current - _session_open(day)).total_seconds() / 60
+    completed_count = max(0, int(elapsed // minutes))
+
+    close = _session_open(day) + pd.Timedelta(minutes=completed_count * minutes)
+    session_close = _session_close(day)
+
+    return min(close, session_close)
+
+
+def normalize_symbol(symbol: str) -> str:
     if not isinstance(symbol, str):
         raise ValueError("Symbol must be text")
 
-    symbol = symbol.strip().upper()
+    value = symbol.strip().upper()
 
-    if not symbol:
+    if not value:
         raise ValueError("Symbol cannot be empty")
 
-    return symbol
+    return value
 
 
-def yahoo_symbol(
-    symbol: str,
-) -> str:
+def yahoo_symbol(symbol: str) -> str:
+    value = normalize_symbol(symbol)
 
-    symbol = normalize_symbol(symbol)
+    if value.startswith("^") or value.endswith((".NS", ".BO")):
+        return value
 
-    if symbol.startswith("^"):
-        return symbol
-
-    if symbol.endswith(".NS") or symbol.endswith(".BO"):
-        return symbol
-
-    return f"{symbol}.NS"
+    return f"{value}.NS"
 
 
-# ============================================================
-# 05. DATA VALIDATION ENGINE
-# ============================================================
+# -----------------------------------------------------------------------------
+# 4. OHLCV VALIDATION AND NORMALIZATION
+# -----------------------------------------------------------------------------
+def validate_ohlcv(frame: Optional[pd.DataFrame]) -> bool:
 
-def validate_ohlcv(
-    frame: Optional[pd.DataFrame],
-) -> bool:
-
-    if frame is None:
+    if not isinstance(frame, pd.DataFrame) or frame.empty:
         return False
 
-    if not isinstance(frame, pd.DataFrame):
-        return False
-
-    if frame.empty:
-        return False
-
-    if not all(
-        column in frame.columns
-        for column in REQUIRED_COLUMNS
-    ):
+    if not all(col in frame.columns for col in REQUIRED_COLUMNS):
         return False
 
     try:
-        values = frame[REQUIRED_COLUMNS].to_numpy(
-            dtype=float
-        )
+        values = frame[REQUIRED_COLUMNS].to_numpy(dtype=float)
     except (TypeError, ValueError):
         return False
 
@@ -215,63 +191,60 @@ def validate_ohlcv(
     if (frame["High"] < frame["Low"]).any():
         return False
 
-    if (frame["High"] < frame["Open"]).any():
+    if (frame["High"] < frame[["Open", "Close"]].max(axis=1)).any():
         return False
 
-    if (frame["High"] < frame["Close"]).any():
-        return False
-
-    if (frame["Low"] > frame["Open"]).any():
-        return False
-
-    if (frame["Low"] > frame["Close"]).any():
+    if (frame["Low"] > frame[["Open", "Close"]].min(axis=1)).any():
         return False
 
     return True
 
 
-# ============================================================
-# 06. DATA CLEANING ENGINE
-# ============================================================
-
-def clean_ohlcv(
-    frame: Optional[pd.DataFrame],
-) -> pd.DataFrame:
-
-    if frame is None or frame.empty:
-        return pd.DataFrame()
+def _flatten_yahoo_columns(frame: pd.DataFrame) -> pd.DataFrame:
+    """Normalize yfinance single- and multi-ticker column layouts."""
 
     df = frame.copy()
 
-     if isinstance(df.columns, pd.MultiIndex):
-    required_names = set(REQUIRED_COLUMNS)
-    selected_level = None
+    if isinstance(df.columns, pd.MultiIndex):
 
-    for level in range(df.columns.nlevels):
-        level_names = {
-            str(value).strip().title()
-            for value in df.columns.get_level_values(level)
-        }
+        chosen = None
+        required = {"Open", "High", "Low", "Close", "Volume"}
 
-        if required_names.issubset(level_names):
-            selected_level = level
-            break
+        for level in range(df.columns.nlevels):
 
-    if selected_level is None:
-        return pd.DataFrame()
+            names = {
+                str(x).strip().title()
+                for x in df.columns.get_level_values(level)
+            }
 
-    df.columns = df.columns.get_level_values(selected_level)
+            if required.issubset(names):
+                chosen = level
+                break
 
-    df.columns = [
-        str(col).strip().title()
-        for col in df.columns
-    ]
+        if chosen is None:
+            raise ValueError("Yahoo response has unsupported MultiIndex columns")
 
-    df = df.rename(
-        columns={
-            "Adj Close": "Close",
-        }
-    )
+        df.columns = df.columns.get_level_values(chosen)
+
+    df.columns = [str(col).strip().title() for col in df.columns]
+
+    if "Close" not in df.columns and "Adj Close" in df.columns:
+        df = df.rename(columns={"Adj Close": "Close"})
+
+    return df
+
+
+def clean_ohlcv(frame: Optional[pd.DataFrame]) -> pd.DataFrame:
+
+    if not isinstance(frame, pd.DataFrame) or frame.empty:
+        return pd.DataFrame(columns=REQUIRED_COLUMNS)
+
+    try:
+        df = _flatten_yahoo_columns(frame)
+
+    except (ValueError, TypeError, KeyError) as exc:
+        logger.warning("Column normalization failed: %s", exc)
+        return pd.DataFrame(columns=REQUIRED_COLUMNS)
 
     missing = [
         col for col in REQUIRED_COLUMNS
@@ -279,70 +252,110 @@ def clean_ohlcv(
     ]
 
     if missing:
-        return pd.DataFrame()
+        logger.warning("Missing OHLCV columns: %s", missing)
+        return pd.DataFrame(columns=REQUIRED_COLUMNS)
 
     df = df[REQUIRED_COLUMNS].copy()
 
-    for column in REQUIRED_COLUMNS:
-        df[column] = pd.to_numeric(
-            df[column],
-            errors="coerce",
-        )
+    for col in REQUIRED_COLUMNS:
+        df[col] = pd.to_numeric(df[col], errors="coerce")
 
-    df = df.replace(
-        [np.inf, -np.inf],
-        np.nan,
-    )
-
-    df = df.dropna(
-        subset=REQUIRED_COLUMNS
-    )
+    df = df.replace([np.inf, -np.inf], np.nan)
+    df = df.dropna(subset=REQUIRED_COLUMNS)
 
     if df.empty:
-        return pd.DataFrame()
+        return pd.DataFrame(columns=REQUIRED_COLUMNS)
+
+    try:
+        idx = pd.to_datetime(df.index, errors="coerce")
+        df.index = pd.DatetimeIndex(idx)
+
+        if df.index.tz is None:
+            df.index = df.index.tz_localize(
+                IST,
+                ambiguous="NaT",
+                nonexistent="NaT",
+            )
+        else:
+            df.index = df.index.tz_convert(IST)
+
+    except (TypeError, ValueError) as exc:
+        logger.warning("Timestamp normalization failed: %s", exc)
+        return pd.DataFrame(columns=REQUIRED_COLUMNS)
+
+    df = df[~df.index.isna()]
+    df = df[~df.index.duplicated(keep="last")]
+    df = df.sort_index()
 
     df = df[
-        (df["High"] >= df["Low"])
+        (df["High"] >= df[["Open", "Close", "Low"]].max(axis=1))
+        & (df["Low"] <= df[["Open", "Close", "High"]].min(axis=1))
         & (df["Volume"] >= 0)
     ]
 
-    df.index = pd.to_datetime(
-        df.index,
-        errors="coerce",
-    )
-
-    df = df[
-        ~df.index.isna()
-    ]
-
-    if df.index.tz is None:
-        df.index = df.index.tz_localize(
-            IST,
-            ambiguous="NaT",
-            nonexistent="NaT",
-        )
-    else:
-        df.index = df.index.tz_convert(IST)
-
-    df = df[
-        ~df.index.isna()
-    ]
-
-    df = df[
-        ~df.index.duplicated(keep="last")
-    ]
-
-    df = df.sort_index()
-
     if not validate_ohlcv(df):
-        return pd.DataFrame()
+        return pd.DataFrame(columns=REQUIRED_COLUMNS)
 
     return df
+    # -----------------------------------------------------------------------------
+# 5. COMPLETED CANDLE AND FRESHNESS ENGINE
+# -----------------------------------------------------------------------------
+def completed_candles(
+    frame: pd.DataFrame,
+    timeframe: str,
+    current: Optional[pd.Timestamp] = None,
+) -> pd.DataFrame:
 
+    if timeframe not in TIMEFRAME_INTERVALS or not isinstance(frame, pd.DataFrame) or frame.empty:
+        return pd.DataFrame(columns=REQUIRED_COLUMNS)
 
-# ============================================================
-# 07. CANDLE FRESHNESS ENGINE
-# ============================================================
+    df = clean_ohlcv(frame)
+
+    if df.empty:
+        return df
+
+    current = normalize_timestamp(current or now_ist())
+
+    if timeframe == "1d":
+
+        dates = df.index.date
+        mask = []
+
+        for candle_day in dates:
+            close = _session_close(candle_day)
+
+            mask.append(
+                is_nse_trading_day(candle_day)
+                and current >= close
+            )
+
+        return df.loc[mask].copy()
+
+    minutes = BAR_MINUTES[timeframe]
+    duration = pd.Timedelta(minutes=minutes)
+
+    close_times = df.index + duration
+
+    # Keep only regular NSE-session bars fully completed by current time.
+    session_starts = [
+        _session_open(ts.date()) <= ts < _session_close(ts.date())
+        and is_nse_trading_day(ts.date())
+        for ts in df.index
+    ]
+
+    session_ends = [
+        min(_session_close(ts.date()), ts + duration) == ts + duration
+        for ts in df.index
+    ]
+
+    mask = (
+        (close_times <= current)
+        & np.asarray(session_starts)
+        & np.asarray(session_ends)
+    )
+
+    return df.loc[mask].copy()
+
 
 def check_data_freshness(
     frame: pd.DataFrame,
@@ -356,137 +369,58 @@ def check_data_freshness(
             "reason": "Unsupported timeframe",
         }
 
-    if frame is None or frame.empty:
+    if not isinstance(frame, pd.DataFrame) or frame.empty:
         return {
             "fresh": False,
             "reason": "No market data",
         }
 
-    current = normalize_timestamp(
-        current or now_ist()
-    )
-
-    latest = normalize_timestamp(
-        frame.index[-1]
-    )
-
-    durations = {
-        "1m": pd.Timedelta(minutes=1),
-        "5m": pd.Timedelta(minutes=5),
-        "15m": pd.Timedelta(minutes=15),
-        "1h": pd.Timedelta(hours=1),
-        "1d": pd.Timedelta(hours=15, minutes=30),
-    }
+    current = normalize_timestamp(current or now_ist())
+    latest = normalize_timestamp(frame.index[-1])
 
     if timeframe == "1d":
-        candle_close = (
-            latest.normalize()
-            + durations["1d"]
-        )
+        latest_close = _session_close(latest.date())
     else:
-        candle_close = (
-            latest + durations[timeframe]
+        latest_close = (
+            latest + pd.Timedelta(minutes=BAR_MINUTES[timeframe])
         )
 
-    age = (
-        current - candle_close
-    ).total_seconds() / 60
+    expected_close = _latest_expected_close(current, timeframe)
+
+    # Compare against expected latest completed candle.
+    lag_minutes = max(
+        0.0,
+        (expected_close - latest_close).total_seconds() / 60,
+    )
 
     limit = MAX_DATA_AGE_MINUTES[timeframe]
 
     fresh = (
-        age >= 0
-        and age <= limit
+        latest_close <= current
+        and lag_minutes <= limit
     )
 
     return {
-        "fresh": fresh,
-        "age_minutes": round(age, 2),
+        "fresh": bool(fresh),
+        "age_minutes": round(
+            max(0.0, (current - latest_close).total_seconds() / 60), 2
+        ),
+        "lag_minutes": round(lag_minutes, 2),
         "maximum_age_minutes": limit,
         "latest_candle": latest.isoformat(),
-        "candle_close": candle_close.isoformat(),
+        "candle_close": latest_close.isoformat(),
+        "expected_latest_close": expected_close.isoformat(),
         "reason": (
-            "Data within configured age limit"
+            "Data is current within configured tolerance"
             if fresh
-            else "Data is stale or candle is not completed"
+            else "Data is stale or missing expected candles"
         ),
     }
 
 
-# ============================================================
-# 08. COMPLETED CANDLE ENGINE
-# ============================================================
-
-def completed_candles(
-    frame: pd.DataFrame,
-    timeframe: str,
-    current: Optional[pd.Timestamp] = None,
-) -> pd.DataFrame:
-
-    if timeframe not in TIMEFRAME_INTERVALS:
-        return pd.DataFrame()
-
-    if frame is None or frame.empty:
-        return pd.DataFrame()
-
-    if not isinstance(frame.index, pd.DatetimeIndex):
-        return pd.DataFrame()
-
-    current = normalize_timestamp(
-        current or now_ist()
-    )
-
-    frame = frame.copy()
-
-    normalized_index = pd.DatetimeIndex([
-        normalize_timestamp(ts)
-        for ts in frame.index
-    ])
-
-    frame.index = normalized_index
-    frame = frame.sort_index()
-
-    if timeframe == "1d":
-        today = current.normalize()
-        market_close = today + pd.Timedelta(
-            hours=15, minutes=30
-        )
-
-        candle_dates = frame.index.normalize()
-
-        completed = (
-            (candle_dates < today)
-            | (
-                (candle_dates == today)
-                & (current >= market_close)
-            )
-        )
-
-        return frame.loc[completed].copy()
-
-    durations = {
-        "1m": pd.Timedelta(minutes=1),
-        "5m": pd.Timedelta(minutes=5),
-        "15m": pd.Timedelta(minutes=15),
-        "1h": pd.Timedelta(hours=1),
-    }
-
-    duration = durations.get(timeframe)
-
-    if duration is None:
-        return pd.DataFrame()
-
-    candle_close = frame.index + duration
-
-    completed = candle_close <= current
-
-    return frame.loc[completed].copy()
-
-
-# ============================================================
-# 09. PROVIDER INTERFACE
-# ============================================================
-
+# -----------------------------------------------------------------------------
+# 6. PROVIDER INTERFACES
+# -----------------------------------------------------------------------------
 class MarketDataProvider(ABC):
 
     @abstractmethod
@@ -498,10 +432,6 @@ class MarketDataProvider(ABC):
 
         raise NotImplementedError
 
-
-# ============================================================
-# 10. YAHOO FINANCE PROVIDER
-# ============================================================
 
 class YahooProvider(MarketDataProvider):
 
@@ -516,47 +446,51 @@ class YahooProvider(MarketDataProvider):
                 f"Unsupported timeframe: {timeframe}"
             )
 
+        if yf is None:
+            raise RuntimeError(
+                "yfinance is not installed; install it with: pip install yfinance"
+            )
+
         ticker = yahoo_symbol(symbol)
+        last_error: Optional[Exception] = None
 
-        max_attempts = 3
-        last_error = None
-
-        for attempt in range(max_attempts):
+        for attempt in range(YAHOO_MAX_ATTEMPTS):
 
             try:
                 logger.info(
-                    "Yahoo download: %s %s attempt %s/%s",
+                    "Yahoo download %s %s attempt %s/%s",
                     ticker,
                     timeframe,
                     attempt + 1,
-                    max_attempts,
+                    YAHOO_MAX_ATTEMPTS,
                 )
 
-                data = yf.download(
+                raw = yf.download(
                     ticker,
                     period=YAHOO_PERIODS[timeframe],
                     interval=TIMEFRAME_INTERVALS[timeframe],
                     auto_adjust=False,
                     progress=False,
                     threads=False,
-                    timeout=20,
+                    timeout=YAHOO_TIMEOUT_SECONDS,
                 )
 
-                if data is None or data.empty:
+                if raw is None or raw.empty:
                     raise RuntimeError(
                         f"No Yahoo data returned for {ticker}"
                     )
 
-                result = clean_ohlcv(data)
+                cleaned = clean_ohlcv(raw)
 
-                if result.empty:
+                if cleaned.empty:
                     raise RuntimeError(
-                        f"Invalid Yahoo OHLCV for {ticker}"
+                        f"Yahoo returned invalid OHLCV for {ticker}"
                     )
 
-                return result
+                return cleaned
 
             except Exception as exc:
+
                 last_error = exc
 
                 logger.warning(
@@ -566,26 +500,20 @@ class YahooProvider(MarketDataProvider):
                     exc,
                 )
 
-                if attempt < max_attempts - 1:
-                    time.sleep(1 + attempt)
+                if attempt < YAHOO_MAX_ATTEMPTS - 1:
+                    time.sleep(
+                        RETRY_BASE_SECONDS * (attempt + 1)
+                    )
 
         raise RuntimeError(
-            f"Yahoo download failed after "
-            f"{max_attempts} attempts for {ticker}: "
-            f"{last_error}"
+            f"Yahoo download failed for {ticker} "
+            f"after {YAHOO_MAX_ATTEMPTS} attempts: {last_error}"
         ) from last_error
 
-# ============================================================
-# 11. BROKER PROVIDER INTERFACE
-# ============================================================
 
 class BrokerProvider(MarketDataProvider):
 
-    def __init__(
-        self,
-        adapter: Any = None,
-    ):
-
+    def __init__(self, adapter: Any = None):
         self.adapter = adapter
 
     def fetch(
@@ -594,35 +522,34 @@ class BrokerProvider(MarketDataProvider):
         timeframe: str,
     ) -> pd.DataFrame:
 
-        if self.adapter is None:
+        if self.adapter is None or not callable(
+            getattr(self.adapter, "fetch_ohlcv", None)
+        ):
             raise RuntimeError(
-                "Broker API adapter is not configured"
+                "Broker adapter must provide fetch_ohlcv(symbol, timeframe)"
             )
 
-        if not hasattr(self.adapter, "fetch_ohlcv"):
-            raise RuntimeError(
-                "Broker adapter must implement fetch_ohlcv"
+        if timeframe not in TIMEFRAME_INTERVALS:
+            raise ValueError(
+                f"Unsupported timeframe: {timeframe}"
             )
 
-        data = self.adapter.fetch_ohlcv(
+        raw = self.adapter.fetch_ohlcv(
             symbol=normalize_symbol(symbol),
             timeframe=timeframe,
         )
 
-        result = clean_ohlcv(data)
+        cleaned = clean_ohlcv(raw)
 
-        if result.empty:
+        if cleaned.empty:
             raise RuntimeError(
-                "Broker returned invalid market data"
+                "Broker returned invalid or empty OHLCV data"
             )
 
-        return result
-
-
-# ============================================================
-# 12. MARKET DATA MANAGER
-# ============================================================
-
+        return cleaned
+        # -----------------------------------------------------------------------------
+# 7. MARKET DATA MANAGER AND CACHE
+# -----------------------------------------------------------------------------
 class MarketDataManager:
 
     def __init__(
@@ -631,22 +558,70 @@ class MarketDataManager:
     ):
 
         self.provider = (
-            provider
-            if provider is not None
-            else YahooProvider()
+            provider if provider is not None else YahooProvider()
         )
 
-        self.cache = {}
+        self.provider_name = type(self.provider).__name__
 
-        self.provider_name = type(
-            self.provider
-        ).__name__
+        self.cache: Dict[tuple, Dict[str, Any]] = {}
 
-    def clear_cache(self):
+        self._lock = threading.RLock()
 
-        self.cache.clear()
+    def clear_cache(
+        self,
+        symbol: Optional[str] = None,
+        timeframe: Optional[str] = None,
+    ) -> None:
 
-    
+        with self._lock:
+
+            if symbol is None and timeframe is None:
+                self.cache.clear()
+                return
+
+            normalized = normalize_symbol(symbol) if symbol else None
+
+            keys = [
+                key for key in self.cache
+                if (normalized is None or key[0] == normalized)
+                and (timeframe is None or key[1] == timeframe)
+            ]
+
+            for key in keys:
+                self.cache.pop(key, None)
+
+    def _get_cached(
+        self,
+        key: tuple,
+        ttl: int,
+    ) -> Optional[pd.DataFrame]:
+
+        with self._lock:
+
+            item = self.cache.get(key)
+
+            if not item or time.time() - item["time"] >= ttl:
+                return None
+
+            cached = item.get("data")
+
+            if not isinstance(cached, pd.DataFrame) or cached.empty:
+                return None
+
+            return cached.copy()
+
+    def _store_cache(
+        self,
+        key: tuple,
+        frame: pd.DataFrame,
+    ) -> None:
+
+        with self._lock:
+            self.cache[key] = {
+                "time": time.time(),
+                "data": frame.copy(),
+            }
+
     def get_data(
         self,
         symbol: str,
@@ -654,67 +629,49 @@ class MarketDataManager:
         force_refresh: bool = False,
     ) -> MarketDataResult:
 
+        safe_symbol = str(symbol)
+
         try:
-            symbol = normalize_symbol(symbol)
+
+            safe_symbol = normalize_symbol(symbol)
 
             if timeframe not in TIMEFRAME_INTERVALS:
                 raise ValueError(
                     f"Unsupported timeframe: {timeframe}"
                 )
 
-            cache_key = (
-                symbol,
+            key = (
+                safe_symbol,
                 timeframe,
                 self.provider_name,
             )
 
-            cached = self.cache.get(cache_key)
-            current_time = time.time()
-            ttl = CACHE_TTL_SECONDS[timeframe]
-
-            use_cache = (
-                cached is not None
-                and not force_refresh
-                and current_time - cached["time"] < ttl
-                and isinstance(
-                    cached.get("data"),
-                    pd.DataFrame,
+            frame = (
+                None
+                if force_refresh
+                else self._get_cached(
+                    key,
+                    CACHE_TTL_SECONDS[timeframe],
                 )
-                and not cached["data"].empty
             )
 
-            if use_cache:
-                frame = cached["data"].copy()
-                data_source = "CACHE"
+            source = "CACHE" if frame is not None else "LIVE"
 
-            else:
-                frame = self.provider.fetch(
-                    symbol,
+            if frame is None:
+
+                raw = self.provider.fetch(
+                    safe_symbol,
                     timeframe,
                 )
 
-                if (
-                    frame is None
-                    or not isinstance(frame, pd.DataFrame)
-                    or frame.empty
-                ):
-                    raise RuntimeError(
-                        "Provider returned empty market data"
-                    )
-
-                frame = clean_ohlcv(frame)
+                frame = clean_ohlcv(raw)
 
                 if frame.empty:
                     raise RuntimeError(
-                        "Invalid OHLCV market data"
+                        "Provider returned no valid OHLCV data"
                     )
 
-                self.cache[cache_key] = {
-                    "time": time.time(),
-                    "data": frame.copy(),
-                }
-
-                data_source = "LIVE"
+                self._store_cache(key, frame)
 
             frame = completed_candles(
                 frame,
@@ -723,7 +680,7 @@ class MarketDataManager:
 
             if frame.empty:
                 raise RuntimeError(
-                    "No completed candles available"
+                    "No completed NSE-session candles available"
                 )
 
             freshness = check_data_freshness(
@@ -735,95 +692,60 @@ class MarketDataManager:
                 frame.index[-1]
             )
 
+            # FAIL CLOSED: stale data is never passed to scanners.
+            if not freshness["fresh"]:
+
+                return MarketDataResult(
+                    symbol=safe_symbol,
+                    timeframe=timeframe,
+                    provider=self.provider_name,
+                    success=False,
+                    message=f"STALE DATA BLOCKED: {freshness['reason']}",
+                    data=None,
+                    fetched_at=now_ist().isoformat(),
+                    latest_candle=latest.isoformat(),
+                    age_minutes=freshness.get("age_minutes"),
+                    is_fresh=False,
+                    data_source=source,
+                )
+
             return MarketDataResult(
-                symbol=symbol,
+                symbol=safe_symbol,
                 timeframe=timeframe,
                 provider=self.provider_name,
                 success=True,
-                message=(
-                    f"{data_source}: {freshness['reason']}"
-                ),
+                message=f"{source}: {freshness['reason']}",
                 data=frame,
                 fetched_at=now_ist().isoformat(),
                 latest_candle=latest.isoformat(),
-                age_minutes=freshness.get(
-                    "age_minutes"
-                ),
-                is_fresh=freshness["fresh"],
+                age_minutes=freshness.get("age_minutes"),
+                is_fresh=True,
+                data_source=source,
             )
 
         except Exception as exc:
 
             logger.exception(
                 "Market data failure: %s %s",
-                symbol,
+                safe_symbol,
                 timeframe,
             )
 
             return MarketDataResult(
-                symbol=str(symbol),
+                symbol=safe_symbol,
                 timeframe=str(timeframe),
                 provider=self.provider_name,
                 success=False,
                 message=str(exc),
-    )
-            
+                data=None,
+                fetched_at=now_ist().isoformat(),
+                is_fresh=False,
+            )
 
 
-# ============================================================
-# 13. MULTI-TIMEFRAME DATA ACCESS
-# ============================================================
-
-def get_multi_timeframe_data(
-    manager: MarketDataManager,
-    symbol: str,
-    force_refresh: bool = False,
-) -> Dict[str, MarketDataResult]:
-
-    results = {}
-
-    for timeframe in ["1h", "15m", "5m"]:
-
-        results[timeframe] = manager.get_data(
-            symbol=symbol,
-            timeframe=timeframe,
-            force_refresh=force_refresh,
-        )
-
-    return results
-
-
-# ============================================================
-# 14. ENGINE STATUS
-# ============================================================
-
-def market_data_status(
-    manager: MarketDataManager,
-) -> Dict[str, Any]:
-
-    return {
-        "engine": ENGINE_NAME,
-        "version": ENGINE_VERSION,
-        "provider": manager.provider_name,
-        "supported_timeframes": list(
-            TIMEFRAME_INTERVALS.keys()
-        ),
-        "status": (
-            "PROVIDER CONFIGURED"
-            if manager.provider is not None
-            else "PROVIDER MISSING"
-        ),
-        "live_broker_connected": isinstance(
-            manager.provider,
-            BrokerProvider,
-        ) and manager.provider.adapter is not None,
-    }
-
-
-# ============================================================
-# 15. DEFAULT MANAGER
-# ============================================================
-
+# -----------------------------------------------------------------------------
+# 8. PUBLIC API - KEEP THESE NAMES FOR SCANNER COMPATIBILITY
+# -----------------------------------------------------------------------------
 market_data_manager = MarketDataManager()
 
 
@@ -834,8 +756,49 @@ def get_market_data(
 ) -> MarketDataResult:
 
     return market_data_manager.get_data(
-        symbol=symbol,
-        timeframe=timeframe,
-        force_refresh=force_refresh,
-)
-          
+        symbol,
+        timeframe,
+        force_refresh,
+    )
+
+
+def get_multi_timeframe_data(
+    manager: MarketDataManager,
+    symbol: str,
+    force_refresh: bool = False,
+) -> Dict[str, MarketDataResult]:
+
+    return {
+        timeframe: manager.get_data(
+            symbol,
+            timeframe,
+            force_refresh,
+        )
+        for timeframe in ("1h", "15m", "5m")
+    }
+
+
+def market_data_status(
+    manager: MarketDataManager,
+) -> Dict[str, Any]:
+
+    provider = getattr(manager, "provider", None)
+
+    return {
+        "engine": ENGINE_NAME,
+        "version": ENGINE_VERSION,
+        "provider": getattr(manager, "provider_name", "UNKNOWN"),
+        "supported_timeframes": list(TIMEFRAME_INTERVALS),
+        "status": (
+            "PROVIDER CONFIGURED"
+            if provider is not None
+            else "PROVIDER MISSING"
+        ),
+        "live_broker_connected": (
+            isinstance(provider, BrokerProvider)
+            and provider.adapter is not None
+        ),
+        "cache_entries": len(
+            getattr(manager, "cache", {})
+        ),
+    }
