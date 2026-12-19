@@ -661,8 +661,6 @@ def market_data_status(manager: MarketDataManager) -> Dict[str, Any]:
         ),
         "cache_entries": len(getattr(manager, "cache", {})),
     }
-
-
 # -----------------------------------------------------------------------------
 # 9. QUICK SELF-TEST (optional – remove in production if not needed)
 # -----------------------------------------------------------------------------
@@ -682,6 +680,8 @@ if __name__ == "__main__":
     print(f"Fresh       : {result.is_fresh}")
     print(f"Latest      : {result.latest_candle}")
     print(f"Age (min)   : {result.age_minutes}")
+    
     if result.success and result.data is not None:
         print(f"Candles     : {len(result.data)}")
         print(result.data.tail(3))
+        
