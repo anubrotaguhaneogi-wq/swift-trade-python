@@ -89,7 +89,7 @@ def validate_data(df: pd.DataFrame) -> pd.DataFrame:
 
     data = data.dropna(subset=required)
 
-          data = data[
+    data = data[
             (data["open"] > 0)
             & (data["high"] > 0)
             & (data["low"] > 0)
