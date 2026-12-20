@@ -406,7 +406,82 @@ def scan_delivery_market(
     )
 
     return results
+# =====================================================
+# APP INTEGRATION — DELIVERY MARKET SCAN
+# =====================================================
 
+def scan_market(
+    selected_sectors: list[str],
+    force_refresh: bool = False,
+) -> tuple[
+    list[dict[str, Any]],
+    list[tuple[str, str]],
+    list[dict[str, Any]]
+]:
+
+    selected = list(selected_sectors or [])
+
+    symbols_by_sector = {
+        symbol: sector
+        for sector in selected
+        for symbol in SECTORS.get(sector, [])
+    }
+
+    if not symbols_by_sector:
+        return [], [
+            ("Universe", "No valid sectors or symbols selected")
+        ], []
+
+    market_data = {}
+    skipped = []
+
+    for symbol, sector in symbols_by_sector.items():
+
+        result = market_data_engine.get_market_data(
+            symbol=symbol,
+            timeframe="1d",
+            force_refresh=force_refresh,
+        )
+
+        if (
+            not result.success
+            or not result.is_fresh
+            or result.data is None
+            or result.data.empty
+        ):
+            skipped.append((
+                symbol,
+                result.message or "Fresh daily data unavailable"
+            ))
+            continue
+
+        market_data[symbol] = result.data
+
+    scanned = scan_delivery_market(market_data)
+
+    rows = []
+    picks = []
+
+    for row in scanned:
+
+        row["sector"] = symbols_by_sector.get(
+            row.get("symbol", ""),
+            "Unknown"
+        )
+
+        if row.get("signal") == "ERROR":
+            skipped.append((
+                row.get("symbol", "UNKNOWN"),
+                row.get("error", "Analysis failed")
+            ))
+            continue
+
+        rows.append(row)
+
+        if row.get("signal") == "BUY":
+            picks.append(row)
+
+    return picks, skipped, rows
     
 
 
@@ -416,9 +491,7 @@ def scan_delivery_market(
 # =====================================================
 # SELF TEST
 # =====================================================
-# =====================================================
-# SELF TEST
-# =====================================================
+
 
 if __name__ == "__main__":
 
