@@ -161,7 +161,7 @@ if scanner == "Intraday":
 
 elif scanner == "Delivery":
     st.subheader("Delivery Scanner — Daily / Weekly • 15–30 trading days")
-    sectors = list(intraday_engine.SECTORS.keys())
+    sectors = list(delivery_engine.SECTORS.keys())
     picked = st.multiselect("Sector নির্বাচন করুন", sectors, default=sectors, key="delivery_sectors")
     run_clicked = st.button("🔍 RUN DELIVERY SCAN", type="primary", use_container_width=True, key="run_delivery")
     if run_clicked:
