@@ -315,7 +315,8 @@ def analyze_delivery(
         previous_close <= previous_ema50
         and close > ema50
     )
-
+    # Weekly trend confirmation
+    weekly_trend_confirmed = calculate_weekly_confirmation(data)
     trend_confirmed = (
         close > ema20 > ema50
     )
