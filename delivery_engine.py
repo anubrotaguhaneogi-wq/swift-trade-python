@@ -339,6 +339,7 @@ def analyze_delivery(
 
     conditions = {
         "fresh_ema50_cross": fresh_ema50_cross,
+        "weekly_trend_confirmed": weekly_trend_confirmed,
         "trend_confirmed": trend_confirmed,
         "rsi_confirmed": rsi_confirmed,
         "volume_confirmed": volume_confirmed,
@@ -347,8 +348,8 @@ def analyze_delivery(
 
     score = sum(conditions.values())
 
-    # BUY requires all five conditions
-    if score == 5:
+            # BUY requires all six conditions
+    if score == 6:
         signal = "BUY"
 
     elif score >= 3:
