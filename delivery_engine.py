@@ -101,7 +101,16 @@ def validate_data(df: pd.DataFrame) -> pd.DataFrame:
             & (data["low"] <= data["open"])
             & (data["low"] <= data["close"])
         ]
+    if not isinstance(data.index, pd.DatetimeIndex):
+        raise TypeError(
+            "Market data index must be a DatetimeIndex."
+        )
 
+    data = data[~data.index.isna()]
+
+    data = data[
+        ~data.index.duplicated(keep="last")
+    ]
     data = data.sort_index()
 
     if len(data) < MIN_REQUIRED_CANDLES:
