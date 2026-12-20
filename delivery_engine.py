@@ -394,7 +394,7 @@ def analyze_delivery(
         "signal": signal,
         "strategy": "DELIVERY_EMA50_CROSS",
         "timeframe": "1D",
-        "score": f"{score}/5",
+        "score": f"{score}/6",
         "conditions": conditions,
         "price": round(close, 2),
         "ema20": round(ema20, 2),
