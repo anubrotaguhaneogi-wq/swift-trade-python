@@ -208,7 +208,56 @@ def calculate_indicators(
 
     return data
 
+# =====================================================
+# WEEKLY TREND CONFIRMATION
+# =====================================================
 
+def calculate_weekly_confirmation(
+    df: pd.DataFrame,
+) -> bool:
+
+    if df is None or df.empty:
+        return False
+
+    weekly = df[
+        ["open", "high", "low", "close", "volume"]
+    ].resample("W-FRI").agg({
+        "open": "first",
+        "high": "max",
+        "low": "min",
+        "close": "last",
+        "volume": "sum",
+    }).dropna(subset=["close"])
+
+    latest_date = pd.Timestamp(df.index[-1])
+
+    week_end = (
+        latest_date.normalize()
+        + pd.Timedelta(days=4 - latest_date.weekday())
+    )
+
+    today = pd.Timestamp.now(
+        tz=latest_date.tz
+    ) if latest_date.tz is not None else pd.Timestamp.now()
+
+    if week_end.date() > today.date():
+        weekly = weekly.iloc[:-1]
+
+    if len(weekly) < 20:
+        return False
+
+    weekly_ema20 = weekly["close"].ewm(
+        span=20,
+        adjust=False,
+        min_periods=20,
+    ).mean().iloc[-1]
+
+    latest_close = float(df["close"].iloc[-1])
+
+    return bool(
+        pd.notna(weekly_ema20)
+        and latest_close > float(weekly_ema20)
+    )
 # =====================================================
 # DELIVERY ANALYSIS
 # =====================================================
