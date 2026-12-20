@@ -19,11 +19,8 @@ Pass completed daily candles only.
 This engine does not fetch market data.
 """
 
-from __future__ import annotations
-
-from typing import Any
-import pandas as pd
-import numpy as np
+import market_data as market_data_engine
+from intraday_engine import SECTORS
 
 
 # =====================================================
@@ -410,7 +407,15 @@ def scan_delivery_market(
 
     return results
 
+    
 
+
+
+
+
+# =====================================================
+# SELF TEST
+# =====================================================
 # =====================================================
 # SELF TEST
 # =====================================================
