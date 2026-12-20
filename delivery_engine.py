@@ -351,10 +351,13 @@ def analyze_delivery(
         "breakout_confirmed": breakout_confirmed,
     }
 
-    score = sum(conditions.values())
-
-            # BUY requires all six conditions
-    if score == 6:
+        # BUY requires fresh EMA50 crossover,
+    # weekly confirmation and minimum 5/6 score
+    if (
+        fresh_ema50_cross
+        and weekly_trend_confirmed
+        and score >= 5
+    ):
         signal = "BUY"
 
     elif score >= 3:
