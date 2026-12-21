@@ -46,11 +46,7 @@ def validate_frame(frame: Optional[pd.DataFrame], min_bars: int = MIN_BARS) -> b
 
 def calculate_indicators(frame: pd.DataFrame) -> pd.DataFrame:
     if not validate_frame(frame):
-    rsi = 100 - 100 / (1 + rs)
-    rsi = rsi.where(al.ne(0), 100.0)
-    rsi = rsi.where(ag.ne(0), 0.0)
-    rsi = rsi.mask(ag.eq(0) & al.eq(0), 50.0)
-    d["RSI"] = rsi 
+     return pd.DataFrame()
     d = frame.copy()
     c, h, l = d["Close"], d["High"], d["Low"]
     d["EMA9"] = c.ewm(span=EMA_FAST, adjust=False).mean()
@@ -60,11 +56,15 @@ def calculate_indicators(frame: pd.DataFrame) -> pd.DataFrame:
     ag = delta.clip(lower=0).ewm(alpha=1/RSI_PERIOD, adjust=False, min_periods=RSI_PERIOD).mean()
     al = (-delta.clip(upper=0)).ewm(alpha=1/RSI_PERIOD, adjust=False, min_periods=RSI_PERIOD).mean()
     rs = ag / al.replace(0, np.nan)
-    d["RSI"] = (100 - 100/(1+rs)).fillna(100.0)
+    
     mf = c.ewm(span=MACD_FAST, adjust=False).mean()
     ms = c.ewm(span=MACD_SLOW, adjust=False).mean()
     d["MACD"] = mf - ms
-    d["MACD_SIGNAL"] = d["MACD"].ewm(span=MACD_SIGNAL, adjust=False).mean()
+    rsi = 100 - 100 / (1 + rs)
+    rsi = rsi.where(al.ne(0), 100.0)
+    rsi = rsi.where(ag.ne(0), 0.0)
+    rsi = rsi.mask(ag.eq(0) & al.eq(0), 50.0)
+    d["RSI"] = rsi
     pc = c.shift(1)
     tr = pd.concat([h-l, (h-pc).abs(), (l-pc).abs()], axis=1).max(axis=1)
     d["ATR"] = tr.ewm(alpha=1/ATR_PERIOD, adjust=False, min_periods=ATR_PERIOD).mean()
