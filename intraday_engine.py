@@ -46,7 +46,11 @@ def validate_frame(frame: Optional[pd.DataFrame], min_bars: int = MIN_BARS) -> b
 
 def calculate_indicators(frame: pd.DataFrame) -> pd.DataFrame:
     if not validate_frame(frame):
-        return pd.DataFrame()
+    rsi = 100 - 100 / (1 + rs)
+    rsi = rsi.where(al.ne(0), 100.0)
+    rsi = rsi.where(ag.ne(0), 0.0)
+    rsi = rsi.mask(ag.eq(0) & al.eq(0), 50.0)
+    d["RSI"] = rsi 
     d = frame.copy()
     c, h, l = d["Close"], d["High"], d["Low"]
     d["EMA9"] = c.ewm(span=EMA_FAST, adjust=False).mean()
