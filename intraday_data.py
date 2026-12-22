@@ -17,7 +17,8 @@ def run_scan(active_sectors: List[str], force: bool = False) -> Tuple[list, list
     for sector, symbol in universe:
         frames, errors = {}, []
         for tf in ("1h", "15m", "5m"):
-                result = get_market_data(symbol, tf, force_refresh=force)
+                
+            result = get_market_data(symbol, tf, force_refresh=force)
 
             if not result.success or result.data is None or result.data.empty:
                 errors.append(f"{tf}: {result.message}")
