@@ -60,6 +60,7 @@ def calculate_indicators(frame: pd.DataFrame) -> pd.DataFrame:
     mf = c.ewm(span=MACD_FAST, adjust=False).mean()
     ms = c.ewm(span=MACD_SLOW, adjust=False).mean()
     d["MACD"] = mf - ms
+    d["MACD_SIGNAL"] = d["MACD"].ewm(span=MACD_SIGNAL, adjust=False).mean()
     rsi = 100 - 100 / (1 + rs)
     rsi = rsi.where(al.ne(0), 100.0)
     rsi = rsi.where(ag.ne(0), 0.0)
