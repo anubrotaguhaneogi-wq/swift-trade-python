@@ -243,24 +243,26 @@ def validate_ohlcv(frame: Optional[pd.DataFrame]) -> bool:
     return True
 
 
-def _flatten_yahoo_columns(frame: pd.DataFrame) -> pd.DataFrame:
-    """Normalize yfinance single- and multi-ticker column layouts."""
-    df = frame.copy()
 
     if isinstance(df.columns, pd.MultiIndex):
-        chosen = None
-        required = {"Open", "High", "Low", "Close", "Volume"}
+        required_names = set(REQUIRED_COLUMNS)
+        selected_level = None
 
         for level in range(df.columns.nlevels):
-            names = {
-                str(x).strip().title()
-                for x in df.columns.get_level_values(level)
+            level_names = {
+                str(value).strip().title()
+                for value in df.columns.get_level_values(level)
             }
-            if required.issubset(names):
-                chosen = level
+
+            if required_names.issubset(level_names):
+                selected_level = level
                 break
 
-        if chosen is None:
+        if selected_level is None:
+            return pd.DataFrame()
+
+        df.columns = df.columns.get_level_values(selected_level)
+        
             raise ValueError("Yahoo response has unsupported MultiIndex columns")
 
         df.columns = df.columns.get_level_values(chosen)
