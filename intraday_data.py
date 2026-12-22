@@ -17,9 +17,19 @@ def run_scan(active_sectors: List[str], force: bool = False) -> Tuple[list, list
     for sector, symbol in universe:
         frames, errors = {}, []
         for tf in ("1h", "15m", "5m"):
-            result = get_market_data(symbol, tf, force_refresh=force)
+                result = get_market_data(symbol, tf, force_refresh=force)
+
             if not result.success or result.data is None or result.data.empty:
                 errors.append(f"{tf}: {result.message}")
+
+            elif not result.is_fresh:
+                errors.append(
+                    f"{tf}: Stale data rejected ({result.message})"
+                )
+
+            elif not engine.validate_frame(result.data):
+                errors.append(f"{tf}: Invalid OHLCV data")
+
             else:
                 frames[tf] = result.data
         if errors:
