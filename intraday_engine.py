@@ -78,18 +78,7 @@ def validate_frame(frame: Optional[pd.DataFrame], min_bars: int = MIN_BARS) -> b
     except Exception:
         return False
         
-        return False
-    if not all(c in frame.columns for c in REQUIRED_COLUMNS):
-        return False
-    if not isinstance(frame.index, pd.DatetimeIndex) or frame.index.has_duplicates or not frame.index.is_monotonic_increasing:
-        return False
-    try:
-        x = frame[REQUIRED_COLUMNS].apply(pd.to_numeric, errors="coerce")
-        if not np.isfinite(x.to_numpy(dtype=float)).all():
-            return False
-        return bool((x["Volume"] >= 0).all() and (x["High"] >= x["Low"]).all() and (x["Low"] > 0).all())
-    except Exception:
-        return False
+        
 
 def calculate_indicators(frame: pd.DataFrame) -> pd.DataFrame:
     if not validate_frame(frame):
