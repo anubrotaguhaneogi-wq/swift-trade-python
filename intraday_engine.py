@@ -29,8 +29,55 @@ SECTORS = {
     "Others": ["ASIANPAINT","TITAN","TRENT","ADANIENT","LT"],
 }
 
+
 def validate_frame(frame: Optional[pd.DataFrame], min_bars: int = MIN_BARS) -> bool:
     if not isinstance(frame, pd.DataFrame) or len(frame) < min_bars:
+        return False
+
+    if not all(c in frame.columns for c in REQUIRED_COLUMNS):
+        return False
+
+    if not isinstance(frame.index, pd.DatetimeIndex):
+        return False
+
+    if frame.index.has_duplicates or not frame.index.is_monotonic_increasing:
+        return False
+
+    try:
+        x = frame[REQUIRED_COLUMNS].apply(pd.to_numeric, errors="coerce")
+
+        if x.isna().any().any():
+            return False
+
+        if not np.isfinite(x.to_numpy(dtype=float)).all():
+            return False
+
+        if not (x["Volume"] >= 0).all():
+            return False
+
+        if not (x["Low"] > 0).all():
+            return False
+
+        if not (x["High"] >= x["Low"]).all():
+            return False
+
+        if not (x["High"] >= x["Open"]).all():
+            return False
+
+        if not (x["High"] >= x["Close"]).all():
+            return False
+
+        if not (x["Low"] <= x["Open"]).all():
+            return False
+
+        if not (x["Low"] <= x["Close"]).all():
+            return False
+
+        return True
+
+    except Exception:
+        return False
+        
         return False
     if not all(c in frame.columns for c in REQUIRED_COLUMNS):
         return False
