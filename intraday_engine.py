@@ -83,7 +83,9 @@ def validate_frame(frame: Optional[pd.DataFrame], min_bars: int = MIN_BARS) -> b
 def calculate_indicators(frame: pd.DataFrame) -> pd.DataFrame:
     if not validate_frame(frame):
      return pd.DataFrame()
-    d = frame.copy()
+    d[REQUIRED_COLUMNS] = d[REQUIRED_COLUMNS].apply(
+    pd.to_numeric, errors="coerce"
+    )
     c, h, l = d["Close"], d["High"], d["Low"]
     d["EMA9"] = c.ewm(span=EMA_FAST, adjust=False).mean()
     d["EMA20"] = c.ewm(span=EMA_MID, adjust=False).mean()
