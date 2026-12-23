@@ -233,7 +233,7 @@ def validate_ohlcv(frame: Optional[pd.DataFrame]) -> bool:
 
     if (frame["High"] < frame["Low"]).any():
         return False
-
+    return True
  
 def clean_ohlcv(
     frame: Optional[pd.DataFrame],
