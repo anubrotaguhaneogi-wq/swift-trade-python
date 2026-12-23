@@ -332,7 +332,7 @@ def _flatten_yahoo_columns(frame: pd.DataFrame) -> pd.DataFrame:
         
             
 
-        df.columns = df.columns.get_level_values(chosen)
+        
 
     df.columns = [str(col).strip().title() for col in df.columns]
 
