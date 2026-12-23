@@ -1,40 +1,46 @@
 
 """
-Swift Trade - Broker Execution Engine
-Version: 1.0
-Mode: Paper Trading + Broker Adapter Interface
+Swift Trade - Safe Paper Broker Execution Engine
+Version: 2.0.0
+Mode: PAPER ONLY
 
-IMPORTANT:
-Live trading is disabled until a real broker adapter
-is implemented and explicitly configured.
+This module simulates orders using the price supplied by the caller.
+It does NOT connect to Groww or place real market orders.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass, asdict
-from datetime import datetime
-from typing import Optional, Dict, Any
-from uuid import uuid4
+from dataclasses import asdict, dataclass
+from datetime import datetime, timezone
+from decimal import Decimal, InvalidOperation
+from math import isfinite
 from threading import RLock
+from typing import Any, Dict, Optional
+from uuid import uuid4
 
 
-# =========================================================
-# CONFIGURATION
-# =========================================================
-
-DEFAULT_CAPITAL = 100000.0
-DEFAULT_MAX_ORDER_VALUE = 25000.0
+DEFAULT_CAPITAL = 100_000.0
+DEFAULT_MAX_ORDER_VALUE = 25_000.0
 DEFAULT_MAX_OPEN_POSITIONS = 5
-
 ALLOWED_SIDES = {"BUY", "SELL"}
-ALLOWED_ORDER_TYPES = {"MARKET", "LIMIT"}
-
-IST_LABEL = "Asia/Kolkata"
+ALLOWED_ORDER_TYPES = {"MARKET"}
 
 
-# =========================================================
-# DATA MODELS
-# =========================================================
+def _positive_decimal(value: Any, field_name: str) -> Decimal:
+    if isinstance(value, bool):
+        raise ValueError(f"{field_name} must be a positive number")
+    try:
+        result = Decimal(str(value))
+    except (InvalidOperation, TypeError, ValueError):
+        raise ValueError(f"{field_name} must be a valid number") from None
+    if not result.is_finite() or result <= 0:
+        raise ValueError(f"{field_name} must be greater than zero")
+    return result
+
+
+def _money(value: Decimal) -> float:
+    return float(value.quantize(Decimal("0.01")))
+
 
 @dataclass
 class Order:
@@ -54,48 +60,13 @@ class Position:
     symbol: str
     quantity: int
     average_price: float
-    side: str
+    side: str = "BUY"
     stop_loss: Optional[float] = None
     target: Optional[float] = None
 
-    @property
-    def market_value(self) -> float:
-        return abs(self.quantity * self.average_price)
-
-
-# =========================================================
-# VALIDATION
-# =========================================================
-
-def validate_order(
-    symbol: str,
-    side: str,
-    quantity: int,
-    price: float,
-    order_type: str,
-) -> None:
-
-    if not symbol or not isinstance(symbol, str):
-        raise ValueError("Invalid stock symbol")
-
-    if side not in ALLOWED_SIDES:
-        raise ValueError("Side must be BUY or SELL")
-
-    if not isinstance(quantity, int) or quantity <= 0:
-        raise ValueError("Quantity must be a positive integer")
-
-    if order_type not in ALLOWED_ORDER_TYPES:
-        raise ValueError("Invalid order type")
-
-    if not isinstance(price, (int, float)) or price <= 0:
-        raise ValueError("Price must be greater than zero")
-
-
-# =========================================================
-# BROKER INTERFACE
-# =========================================================
 
 class BrokerAdapter:
+    """Interface contract for a future broker adapter."""
 
     def place_order(self, **kwargs):
         raise NotImplementedError
@@ -110,11 +81,13 @@ class BrokerAdapter:
         raise NotImplementedError
 
 
-# =========================================================
-# PAPER TRADING ENGINE
-# =========================================================
-
 class PaperBroker(BrokerAdapter):
+    """
+    In-memory paper broker.
+
+    `price` is treated as the simulated execution price.
+    Fees, taxes, slippage and live quotes are not modelled.
+    """
 
     def __init__(
         self,
@@ -122,26 +95,25 @@ class PaperBroker(BrokerAdapter):
         max_order_value: float = DEFAULT_MAX_ORDER_VALUE,
         max_open_positions: int = DEFAULT_MAX_OPEN_POSITIONS,
     ):
+        capital_d = _positive_decimal(capital, "capital")
+        max_value_d = _positive_decimal(max_order_value, "max_order_value")
 
-        if capital <= 0:
-            raise ValueError("Capital must be positive")
+        if isinstance(max_open_positions, bool) or not isinstance(max_open_positions, int):
+            raise ValueError("max_open_positions must be a positive integer")
+        if max_open_positions <= 0:
+            raise ValueError("max_open_positions must be a positive integer")
 
-        self.initial_capital = float(capital)
-        self.cash = float(capital)
-
-        self.max_order_value = float(max_order_value)
-        self.max_open_positions = int(max_open_positions)
+        self.initial_capital = float(capital_d)
+        self.cash = float(capital_d)
+        self.max_order_value = float(max_value_d)
+        self.max_open_positions = max_open_positions
 
         self.orders: Dict[str, Order] = {}
         self.positions: Dict[str, Position] = {}
-
-        self.processed_requests = set()
+        self.processed_requests: Dict[str, str] = {}
+        self.realized_pnl = 0.0
         self.lock = RLock()
-
-    # -----------------------------------------------------
-    # PLACE ORDER
-    # -----------------------------------------------------
-
+        
     def place_order(
         self,
         symbol: str,
@@ -154,82 +126,77 @@ class PaperBroker(BrokerAdapter):
         request_id: Optional[str] = None,
     ) -> Dict[str, Any]:
 
+        if not isinstance(symbol, str) or not symbol.strip():
+            raise ValueError("Invalid stock symbol")
         symbol = symbol.strip().upper()
-        side = side.upper()
-        order_type = order_type.upper()
 
-        validate_order(
-            symbol,
-            side,
-            quantity,
-            price,
-            order_type,
-        )
+        if not isinstance(side, str) or side.strip().upper() not in ALLOWED_SIDES:
+            raise ValueError("Side must be BUY or SELL")
+        side = side.strip().upper()
 
-        if stop_loss is not None and stop_loss <= 0:
-            raise ValueError("Invalid stop loss")
+        if isinstance(quantity, bool) or not isinstance(quantity, int) or quantity <= 0:
+            raise ValueError("Quantity must be a positive integer")
 
-        if target is not None and target <= 0:
-            raise ValueError("Invalid target")
+        if not isinstance(order_type, str) or order_type.strip().upper() not in ALLOWED_ORDER_TYPES:
+            raise ValueError("Only MARKET orders are supported")
+        order_type = order_type.strip().upper()
 
-        if stop_loss is not None and target is not None:
-            if side == "BUY" and not (
-                stop_loss < price < target
-            ):
-                raise ValueError(
-                    "BUY requires Stop Loss < Price < Target"
-                )
+        price_d = _positive_decimal(price, "price")
+        sl_d = _positive_decimal(stop_loss, "stop_loss") if stop_loss is not None else None
+        target_d = _positive_decimal(target, "target") if target is not None else None
 
-            if side == "SELL" and not (
-                target < price < stop_loss
-            ):
-                raise ValueError(
-                    "SELL requires Target < Price < Stop Loss"
-                )
+        if sl_d is not None:
+            if side == "BUY" and sl_d >= price_d:
+                raise ValueError("BUY stop_loss must be below execution price")
+            if side == "SELL" and sl_d <= price_d:
+                raise ValueError("SELL stop_loss must be above execution price")
+
+        if target_d is not None:
+            if side == "BUY" and target_d <= price_d:
+                raise ValueError("BUY target must be above execution price")
+            if side == "SELL" and target_d >= price_d:
+                raise ValueError("SELL target must be below execution price")
+
+        order_value_d = price_d * quantity
+
+        if order_value_d > Decimal(str(self.max_order_value)):
+            raise ValueError("Order exceeds maximum order value")
 
         with self.lock:
 
-            # Prevent duplicate order submissions
-            if request_id and request_id in self.processed_requests:
-                return {
-                    "success": False,
-                    "status": "DUPLICATE",
-                    "message": "Request already processed",
-                }
+            if request_id is not None:
+                if not isinstance(request_id, str) or not request_id.strip():
+                    raise ValueError("request_id must be a non-empty string")
 
-            order_value = quantity * float(price)
+                request_id = request_id.strip()
+                previous_order_id = self.processed_requests.get(request_id)
 
-            if order_value > self.max_order_value:
-                raise ValueError("Order exceeds maximum order value")
+                if previous_order_id:
+                    return {
+                        "success": False,
+                        "status": "DUPLICATE",
+                        "message": "Request already processed",
+                        "order_id": previous_order_id,
+                    }
 
             existing = self.positions.get(symbol)
 
             if side == "BUY":
+                if existing is not None and existing.side != "BUY":
+                    raise ValueError("Close existing short position first")
 
-                if existing and existing.side == "SELL":
-                    raise ValueError(
-                        "Close existing SELL position first"
-                    )
-
-                if not existing and (
-                    len(self.positions) >= self.max_open_positions
-                ):
+                if existing is None and len(self.positions) >= self.max_open_positions:
                     raise ValueError("Maximum open positions reached")
 
-                if order_value > self.cash:
+                if order_value_d > Decimal(str(self.cash)):
                     raise ValueError("Insufficient paper trading cash")
 
-            elif side == "SELL":
-
-                if not existing or existing.side != "BUY":
-                    raise ValueError(
-                        "No matching BUY position available to sell"
-                    )
+            else:
+                if existing is None or existing.side != "BUY":
+                    raise ValueError("No matching BUY position available to sell")
 
                 if quantity > existing.quantity:
-                    raise ValueError(
-                        "SELL quantity exceeds available position"
-                    )
+                    raise ValueError("SELL quantity exceeds available position")
 
             order_id = str(uuid4())
 
@@ -239,48 +206,56 @@ class PaperBroker(BrokerAdapter):
                 side=side,
                 quantity=quantity,
                 order_type=order_type,
-                price=float(price),
+                price=float(price_d),
                 status="FILLED",
-                created_at=datetime.now().isoformat(),
-                message="Paper order executed",
+                created_at=datetime.now(timezone.utc).isoformat(),
+                message="Paper order executed at supplied simulated price",
             )
 
-            # Execute paper transaction
             if side == "BUY":
 
-                if existing:
-                    total_qty = existing.quantity + quantity
-
-                    average_price = (
-                        existing.quantity * existing.average_price
-                        + quantity * price
-                    ) / total_qty
-
-                    existing.quantity = total_qty
-                    existing.average_price = average_price
-
-                    if stop_loss is not None:
-                        existing.stop_loss = stop_loss
-
-                    if target is not None:
-                        existing.target = target
-
-                else:
+                if existing is None:
                     self.positions[symbol] = Position(
                         symbol=symbol,
                         quantity=quantity,
-                        average_price=float(price),
-                        side="BUY",
-                        stop_loss=stop_loss,
-                        target=target,
+                        average_price=float(price_d),
+                        stop_loss=float(sl_d) if sl_d is not None else None,
+                        target=float(target_d) if target_d is not None else None,
                     )
+                else:
+                    old_qty = existing.quantity
+                    new_qty = old_qty + quantity
 
-                self.cash -= order_value
+                    avg = (
+                        Decimal(str(existing.average_price)) * old_qty
+                        + price_d * quantity
+                    ) / new_qty
+
+                    existing.quantity = new_qty
+                    existing.average_price = float(avg)
+
+                    if sl_d is not None:
+                        existing.stop_loss = float(sl_d)
+
+                    if target_d is not None:
+                        existing.target = float(target_d)
+
+                self.cash = _money(Decimal(str(self.cash)) - order_value_d)
 
             else:
+                pnl = (
+                    price_d - Decimal(str(existing.average_price))
+                ) * quantity
+
+                self.realized_pnl = _money(
+                    Decimal(str(self.realized_pnl)) + pnl
+                )
+
+                self.cash = _money(
+                    Decimal(str(self.cash)) + order_value_d
+                )
 
                 existing.quantity -= quantity
-                self.cash += order_value
 
                 if existing.quantity == 0:
                     del self.positions[symbol]
@@ -288,132 +263,117 @@ class PaperBroker(BrokerAdapter):
             self.orders[order_id] = order
 
             if request_id:
-                self.processed_requests.add(request_id)
+                self.processed_requests[request_id] = order_id
 
             return {
                 "success": True,
                 "status": order.status,
                 "order": asdict(order),
                 "cash_balance": round(self.cash, 2),
+                "realized_pnl": round(self.realized_pnl, 2),
             }
 
-    # -----------------------------------------------------
-    # ORDER STATUS
-    # -----------------------------------------------------
+    def get_order_status(self, order_id: str) -> Dict[str, Any]:
+        with self.lock:
+            order = self.orders.get(order_id)
 
-    def get_order_status(self, order_id: str):
+            if order is None:
+                return {
+                    "success": False,
+                    "message": "Order not found",
+                }
 
-        order = self.orders.get(order_id)
-
-        if not order:
             return {
-                "success": False,
-                "message": "Order not found",
+                "success": True,
+                "order": asdict(order),
             }
 
-        return {
-            "success": True,
-            "order": asdict(order),
-        }
-
-    # -----------------------------------------------------
-    # OPEN POSITIONS
-    # -----------------------------------------------------
-
-    def get_positions(self):
-
-        return {
-            symbol: asdict(position)
-            for symbol, position in self.positions.items()
-        }
-
-    # -----------------------------------------------------
-    # CANCEL ORDER
-    # -----------------------------------------------------
-
-    def cancel_order(self, order_id: str):
-
-        order = self.orders.get(order_id)
-
-        if not order:
+    def get_positions(self) -> Dict[str, Dict[str, Any]]:
+        with self.lock:
             return {
-                "success": False,
-                "message": "Order not found",
+                symbol: asdict(position)
+                for symbol, position in self.positions.items()
             }
+            
+    def cancel_order(self, order_id: str) -> Dict[str, Any]:
+        with self.lock:
+            order = self.orders.get(order_id)
 
-        if order.status == "FILLED":
+            if order is None:
+                return {
+                    "success": False,
+                    "message": "Order not found",
+                }
+
+            if order.status == "FILLED":
+                return {
+                    "success": False,
+                    "message": "Filled paper order cannot be cancelled",
+                }
+
+            order.status = "CANCELLED"
+
             return {
-                "success": False,
-                "message": "Filled order cannot be cancelled",
+                "success": True,
+                "message": "Order cancelled",
             }
 
-        order.status = "CANCELLED"
+    def get_account_summary(self) -> Dict[str, Any]:
+        with self.lock:
+            invested = sum(
+                position.quantity * position.average_price
+                for position in self.positions.values()
+            )
 
-        return {
-            "success": True,
-            "message": "Order cancelled",
-        }
+            return {
+                "initial_capital": round(self.initial_capital, 2),
+                "cash_balance": round(self.cash, 2),
+                "invested_value": round(invested, 2),
+                "open_positions": len(self.positions),
+                "total_orders": len(self.orders),
+                "realized_pnl": round(self.realized_pnl, 2),
+                "mode": "PAPER",
+                "persistence": "IN_MEMORY",
+                "live_trading": False,
+            }
 
-    # -----------------------------------------------------
-    # ACCOUNT SUMMARY
-    # -----------------------------------------------------
-
-    def get_account_summary(self):
-
-        invested = sum(
-            position.market_value
-            for position in self.positions.values()
-        )
-
-        return {
-            "initial_capital": round(self.initial_capital, 2),
-            "cash_balance": round(self.cash, 2),
-            "invested_value": round(invested, 2),
-            "open_positions": len(self.positions),
-            "total_orders": len(self.orders),
-            "mode": "PAPER",
-        }
-
-
-# =========================================================
-# LIVE BROKER PLACEHOLDER
-# =========================================================
 
 class LiveBroker(BrokerAdapter):
 
     def __init__(self):
-        raise NotImplementedError(
-            "Live trading is disabled. "
-            "Configure a supported broker adapter first."
+        raise RuntimeError(
+            "LIVE trading is disabled. "
+            "No broker API is connected or authorized."
         )
 
-
-# =========================================================
-# EXECUTION FACTORY
-# =========================================================
 
 def create_broker(
     mode: str = "PAPER",
     capital: float = DEFAULT_CAPITAL,
+    max_order_value: float = DEFAULT_MAX_ORDER_VALUE,
+    max_open_positions: int = DEFAULT_MAX_OPEN_POSITIONS,
 ):
+
+    if not isinstance(mode, str):
+        raise ValueError("Mode must be PAPER or LIVE")
 
     mode = mode.strip().upper()
 
     if mode == "PAPER":
-        return PaperBroker(capital=capital)
+        return PaperBroker(
+            capital=capital,
+            max_order_value=max_order_value,
+            max_open_positions=max_open_positions,
+        )
 
     if mode == "LIVE":
         raise RuntimeError(
-            "LIVE mode is unavailable until broker integration "
-            "and safety checks are completed."
+            "LIVE mode is unavailable until a broker adapter "
+            "and safety checks are implemented."
         )
 
     raise ValueError("Mode must be PAPER or LIVE")
 
-
-# =========================================================
-# QUICK SELF TEST
-# =========================================================
 
 if __name__ == "__main__":
 
@@ -422,23 +382,33 @@ if __name__ == "__main__":
         capital=100000,
     )
 
-    result = broker.place_order(
+    buy = broker.place_order(
         symbol="RELIANCE",
         side="BUY",
         quantity=2,
         price=1500,
         stop_loss=1450,
         target=1600,
-        request_id="TEST-ORDER-001",
+        request_id="SELFTEST-BUY-001",
     )
 
-    print("\nORDER RESULT")
-    print(result)
+    sell = broker.place_order(
+        symbol="RELIANCE",
+        side="SELL",
+        quantity=1,
+        price=1550,
+        request_id="SELFTEST-SELL-001",
+    )
+
+    print("\nBUY RESULT")
+    print(buy)
+
+    print("\nSELL RESULT")
+    print(sell)
 
     print("\nOPEN POSITIONS")
     print(broker.get_positions())
 
     print("\nACCOUNT SUMMARY")
     print(broker.get_account_summary())
-
-  
+    
