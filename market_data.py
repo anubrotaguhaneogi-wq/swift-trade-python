@@ -328,7 +328,7 @@ def clean_ohlcv(
 
         df.columns = df.columns.get_level_values(selected_level)
         
-            raise ValueError("Yahoo response has unsupported MultiIndex columns")
+            
 
         df.columns = df.columns.get_level_values(chosen)
 
