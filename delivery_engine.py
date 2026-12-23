@@ -350,7 +350,7 @@ def analyze_delivery(
         "volume_confirmed": volume_confirmed,
         "breakout_confirmed": breakout_confirmed,
     }
-
+    score = sum(conditions.values())
         # BUY requires fresh EMA50 crossover,
     # weekly confirmation and minimum 5/6 score
     if (
