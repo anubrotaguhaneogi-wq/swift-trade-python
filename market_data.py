@@ -309,7 +309,7 @@ def clean_ohlcv(
     
 
 def _flatten_yahoo_columns(frame: pd.DataFrame) -> pd.DataFrame:
-    
+        df = frame.copy()
     if isinstance(df.columns, pd.MultiIndex):
          df = frame.copy()   
         required_names = set(REQUIRED_COLUMNS)
