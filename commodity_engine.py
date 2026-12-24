@@ -255,9 +255,22 @@ def check_freshness(
 
     latest = normalize_time(frame.index[-1])
 
+      latest = normalize_time(frame.index[-1])
+
+    candle_minutes = {
+        "1h": 60,
+        "15m": 15,
+        "5m": 5,
+    }[timeframe]
+
+    latest_close = latest + pd.Timedelta(
+        minutes=candle_minutes
+    )
+
     age = max(
         0.0,
-        (current - latest).total_seconds() / 60,
+        (current - latest_close).total_seconds() / 60,
+    )
     )
 
     limit = DATA_AGE_LIMITS[timeframe]
