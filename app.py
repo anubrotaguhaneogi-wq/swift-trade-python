@@ -6,7 +6,15 @@ import streamlit as st
 import intraday_engine
 import delivery_engine
 import commodity_engine
-
+# Commodity engine compatibility fallback
+if not hasattr(commodity_engine, "COMMODITIES"):
+    commodity_engine.COMMODITIES = {
+        "Gold (COMEX)": "GC=F",
+        "Silver (COMEX)": "SI=F",
+        "Crude Oil (WTI)": "CL=F",
+        "Natural Gas (NYMEX)": "NG=F",
+        "Copper (COMEX)": "HG=F",
+    }
 st.set_page_config(
     page_title="Swift Trade | Multi Scanner",
     page_icon="📈",
