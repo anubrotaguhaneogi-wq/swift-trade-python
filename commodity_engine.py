@@ -775,7 +775,9 @@ def _download_yahoo_futures(ticker, timeframe):
     if not all(c in raw.columns for c in required):
         raise RuntimeError("Yahoo OHLCV columns missing")
 
-    index = pd.to_datetime(raw.pop("Datetime"), errors="coerce")
+    index = pd.DatetimeIndex(
+    pd.to_datetime(raw.pop("Datetime"), errors="coerce")
+    )
 
     if index.isna().any():
         raise RuntimeError("Invalid Yahoo timestamps")
