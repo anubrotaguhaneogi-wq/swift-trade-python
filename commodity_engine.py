@@ -604,7 +604,7 @@ def analyze_commodity(
 
         return CommoditySignal(
             symbol=symbol,
-            exchange="MCX",
+            exchange="UNKNOWN",
             direction="NONE",
             status="REJECTED",
             score=0,
