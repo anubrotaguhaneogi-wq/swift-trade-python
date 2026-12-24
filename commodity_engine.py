@@ -744,7 +744,7 @@ def commodity_engine_status() -> Dict[str, Any]:
     return {
         "name": ENGINE_NAME,
         "version": ENGINE_VERSION,
-        "exchange": "MCX",
+        "exchange": "Yahoo Global Futures Reference (Not MCX)",
         "timeframes": TIMEFRAMES,
         "configured_symbols": list(
             COMMODITY_UNIVERSE.keys()
