@@ -734,7 +734,120 @@ def analyze_commodity(
         ),
     )
 
+# ============================================================
+# 11A. YAHOO GLOBAL FUTURES SCANNER
+# ============================================================
 
+def _download_yahoo_futures(ticker, timeframe):
+    if yf is None:
+        raise RuntimeError("yfinance is not installed")
+
+    intervals = {
+        "1h": ("3mo", "60m"),
+        "15m": ("1mo", "15m"),
+        "5m": ("5d", "5m"),
+    }
+
+    period, interval = intervals[timeframe]
+
+    raw = yf.download(
+        ticker,
+        period=period,
+        interval=interval,
+        auto_adjust=False,
+        progress=False,
+        threads=False,
+    )
+
+    if raw is None or raw.empty:
+        raise RuntimeError(f"No Yahoo data for {ticker}")
+
+    if isinstance(raw.columns, pd.MultiIndex):
+        raw.columns = raw.columns.get_level_values(0)
+
+    raw = raw.rename_axis("Datetime").reset_index()
+
+    if "Datetime" not in raw.columns:
+        raw = raw.rename(columns={"Date": "Datetime"})
+
+    required = ["Open", "High", "Low", "Close", "Volume"]
+
+    if not all(c in raw.columns for c in required):
+        raise RuntimeError("Yahoo OHLCV columns missing")
+
+    index = pd.to_datetime(raw.pop("Datetime"), errors="coerce")
+
+    if index.isna().any():
+        raise RuntimeError("Invalid Yahoo timestamps")
+
+    if index.tz is None:
+        index = index.tz_localize("UTC").tz_convert(IST)
+    else:
+        index = index.tz_convert(IST)
+
+    frame = raw[required].copy()
+    frame.index = index
+
+    for col in required:
+        frame[col] = pd.to_numeric(frame[col], errors="coerce")
+
+    frame = frame.dropna(subset=required)
+    frame = frame[~frame.index.duplicated(keep="last")].sort_index()
+
+    duration = pd.Timedelta(
+        minutes={"1h": 60, "15m": 15, "5m": 5}[timeframe]
+    )
+
+    now = pd.Timestamp.now(tz=IST)
+    frame = frame.loc[(frame.index + duration) <= now]
+
+    return frame
+
+
+def scan_commodities(selected, force_refresh=False):
+    rows = []
+    errors = []
+
+    for symbol in selected:
+        key = str(symbol).upper().strip()
+        config = COMMODITY_UNIVERSE.get(key)
+
+        if config is None:
+            errors.append({
+                "Commodity": key,
+                "Error": "Unknown commodity",
+            })
+            continue
+
+        try:
+            ticker = config["ticker"]
+
+            hourly = _download_yahoo_futures(ticker, "1h")
+            fifteen = _download_yahoo_futures(ticker, "15m")
+            five = _download_yahoo_futures(ticker, "5m")
+
+            if not all(
+                validate_data(frame)
+                for frame in (hourly, fifteen, five)
+            ):
+                raise RuntimeError("Insufficient candle data")
+
+            signal = analyze_commodity(
+                key, hourly, fifteen, five
+            )
+
+            row = signal.to_dict()
+            row["ticker"] = ticker
+            rows.append(row)
+
+        except Exception as exc:
+            errors.append({
+                "Commodity": key,
+                "Ticker": config["ticker"],
+                "Error": str(exc),
+            })
+
+    return rows, errors
 # ============================================================
 # 12. ENGINE STATUS
 # ============================================================
