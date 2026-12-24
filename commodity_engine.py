@@ -77,24 +77,31 @@ REQUIRED_COLUMNS = [
 # 02. COMMODITY CONFIGURATION
 # ============================================================
 
+# Yahoo Global Futures reference instruments (NOT MCX contracts)
 COMMODITY_UNIVERSE = {
     "GOLD": {
-        "exchange": "MCX",
+        "exchange": "Yahoo Global Futures",
+        "ticker": "GC=F",
         "category": "PRECIOUS_METAL",
     },
     "SILVER": {
-        "exchange": "MCX",
+        "exchange": "Yahoo Global Futures",
+        "ticker": "SI=F",
         "category": "PRECIOUS_METAL",
     },
     "CRUDEOIL": {
-        "exchange": "MCX",
+        "exchange": "Yahoo Global Futures",
+        "ticker": "CL=F",
         "category": "ENERGY",
     },
     "NATURALGAS": {
-        "exchange": "MCX",
+        "exchange": "Yahoo Global Futures",
+        "ticker": "NG=F",
         "category": "ENERGY",
     },
 }
+
+COMMODITIES = COMMODITY_UNIVERSE
 
 
 # ============================================================
