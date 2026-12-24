@@ -763,7 +763,23 @@ def _download_yahoo_futures(ticker, timeframe):
         raise RuntimeError(f"No Yahoo data for {ticker}")
 
     if isinstance(raw.columns, pd.MultiIndex):
-        raw.columns = raw.columns.get_level_values(0)
+        price_level = next(
+            (
+                level
+                for level in range(raw.columns.nlevels)
+                if set(REQUIRED_COLUMNS).issubset(
+                    set(str(c) for c in raw.columns.get_level_values(level))
+                )
+            ),
+            None,
+        )
+
+        if price_level is None:
+            raise RuntimeError(
+                f"Yahoo column layout not recognized for {ticker}"
+            )
+
+        raw.columns = raw.columns.get_level_values(price_level)
 
     raw = raw.rename_axis("Datetime").reset_index()
 
