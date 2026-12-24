@@ -255,7 +255,7 @@ def check_freshness(
 
     latest = normalize_time(frame.index[-1])
 
-      latest = normalize_time(frame.index[-1])
+      
 
     candle_minutes = {
         "1h": 60,
