@@ -524,12 +524,36 @@ class MarketDataManager:
         self.cache: Dict[tuple, Dict[str, Any]] = {}
         self._lock = threading.RLock()
 
+
     def clear_cache(
         self,
         symbol: Optional[str] = None,
         timeframe: Optional[str] = None,
     ) -> None:
+        """Clear all cached data or selected entries."""
+        normalized = (
+            normalize_symbol(symbol)
+            if symbol is not None
+            else None
+        )
+
+        if timeframe is not None and timeframe not in TIMEFRAME_INTERVALS:
+            raise ValueError(f"Unsupported timeframe: {timeframe}")
+
         with self._lock:
+            if normalized is None and timeframe is None:
+                self.cache.clear()
+                return
+
+            keys = [
+                key for key in self.cache
+                if (normalized is None or key[0] == normalized)
+                and (timeframe is None or key[1] == timeframe)
+            ]
+
+            for key in keys:
+                self.cache.pop(key, None)
+                
             if symbol is None and timeframe is None:
                 self.cache.clear()
                 return
