@@ -79,28 +79,25 @@ RETRY_BASE_SECONDS = 1.0
 
 # Optional comma-separated YYYY-MM-DD list from environment
 
-# NSE Capital Market holidays for 2026 + optional environment overrides
+# NSE Capital Market trading holidays for 2027
 NSE_HOLIDAYS = {
-    "2026-01-26",
-    "2026-03-03",
-    "2026-03-26",
-    "2026-03-31",
-    "2026-04-03",
-    "2026-04-14",
-    "2026-05-01",
-    "2026-05-28",
-    "2026-06-26",
-    "2026-09-14",
-    "2026-10-02",
-    "2026-10-20",
-    "2026-11-10",
-    "2026-11-24",
-    "2026-12-25",
+    "2027-01-26",  # Republic Day
+    "2027-03-10",  # Id-Ul-Fitr
+    "2027-03-22",  # Holi
+    "2027-03-26",  # Good Friday
+    "2027-04-14",  # Ambedkar Jayanti
+    "2027-04-15",  # Ram Navami
+    "2027-04-19",  # Mahavir Jayanti
+    "2027-05-17",  # Bakri Id
+    "2027-06-16",  # Muharram
+    "2027-10-29",  # Diwali Laxmi Pujan
 } | {
     value.strip()
     for value in os.getenv("NSE_HOLIDAYS", "").split(",")
     if value.strip()
 }
+
+
 
 
 logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"))
