@@ -619,11 +619,11 @@ class MarketDataManager:
 
             # FAIL CLOSED: stale data is never passed to scanners
             if not freshness["fresh"]:
-    with self._lock:
-        self.cache.pop(key, None)
+            with self._lock:
+                    self.cache.pop(key, None)
 
-    return MarketDataResult(
-            if not freshness["fresh"]:
+
+            
                 return MarketDataResult(
                     symbol=safe_symbol,
                     timeframe=timeframe,
