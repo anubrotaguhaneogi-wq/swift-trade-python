@@ -554,9 +554,6 @@ class MarketDataManager:
             for key in keys:
                 self.cache.pop(key, None)
                 
-            if symbol is None and timeframe is None:
-                self.cache.clear()
-                return
 
             
                 
