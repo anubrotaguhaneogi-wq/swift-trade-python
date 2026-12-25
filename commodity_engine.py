@@ -271,7 +271,7 @@ def check_freshness(
         0.0,
         (current - latest_close).total_seconds() / 60,
     )
-    )
+    
 
     limit = DATA_AGE_LIMITS[timeframe]
 
