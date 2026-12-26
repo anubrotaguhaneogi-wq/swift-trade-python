@@ -272,16 +272,6 @@ def calculate_weekly_confirmation(
         and latest_close > float(weekly_ema20)
     )
     
-        adjust=False,
-        min_periods=20,
-    ).mean().iloc[-1]
-
-    latest_close = float(df["close"].iloc[-1])
-
-    return bool(
-        pd.notna(weekly_ema20)
-        and latest_close > float(weekly_ema20)
-    )
 # =====================================================
 # DELIVERY ANALYSIS
 # =====================================================
