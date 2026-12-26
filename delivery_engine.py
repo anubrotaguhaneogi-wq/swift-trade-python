@@ -49,7 +49,7 @@ MIN_VOLUME_RATIO = 1.20
 STOP_ATR_MULTIPLIER = 2.0
 TARGET_ATR_MULTIPLIER = 3.0
 
-MIN_REQUIRED_CANDLES = 80
+MIN_REQUIRED_CANDLES = 120
 
 
 # =====================================================
