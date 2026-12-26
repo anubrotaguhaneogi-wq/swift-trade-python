@@ -217,9 +217,11 @@ def calculate_indicators(
 # WEEKLY TREND CONFIRMATION
 # =====================================================
 
+
 def calculate_weekly_confirmation(
     df: pd.DataFrame,
 ) -> bool:
+    """Confirm weekly close above EMA20 using completed weekly candles."""
 
     if df is None or df.empty:
         return False
@@ -234,18 +236,24 @@ def calculate_weekly_confirmation(
         "volume": "sum",
     }).dropna(subset=["close"])
 
-    latest_date = pd.Timestamp(df.index[-1])
+    if weekly.empty:
+        return False
 
-    week_end = (
-        latest_date.normalize()
-        + pd.Timedelta(days=4 - latest_date.weekday())
+    latest_date = pd.Timestamp(df.index[-1])
+    now = pd.Timestamp.now(tz=latest_date.tz) if latest_date.tz is not None else pd.Timestamp.now()
+
+    latest_week_end = pd.Timestamp(weekly.index[-1]).normalize()
+    latest_daily_date = latest_date.normalize()
+
+    current_week_completed = (
+        now.date() > latest_week_end.date()
+        or (
+            now.date() == latest_week_end.date()
+            and now.time() >= pd.Timestamp("15:35").time()
+        )
     )
 
-    today = pd.Timestamp.now(
-        tz=latest_date.tz
-    ) if latest_date.tz is not None else pd.Timestamp.now()
-
-    if week_end.date() > today.date():
+    if latest_week_end > latest_daily_date and not current_week_completed:
         weekly = weekly.iloc[:-1]
 
     if len(weekly) < 20:
@@ -253,6 +261,17 @@ def calculate_weekly_confirmation(
 
     weekly_ema20 = weekly["close"].ewm(
         span=20,
+        adjust=False,
+        min_periods=20,
+    ).mean().iloc[-1]
+
+    latest_close = float(weekly["close"].iloc[-1])
+
+    return bool(
+        pd.notna(weekly_ema20)
+        and latest_close > float(weekly_ema20)
+    )
+    
         adjust=False,
         min_periods=20,
     ).mean().iloc[-1]
