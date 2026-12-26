@@ -1,40 +1,81 @@
-"""SWIFT TRADE | Intraday signal engine | NSE | 1H + 15M + 5M."""
+"""
+SWIFT TRADE | Intraday Signal Engine
+NSE | Multi-Timeframe (1H + 15M + 5M)
+Version: 2.0.0
+"""
+
 from __future__ import annotations
+
 from typing import Any, Dict, Optional
+
 import numpy as np
 import pandas as pd
 
+
+# ---------------------------------------------------------------------------
+# Configuration
+# ---------------------------------------------------------------------------
+
 ENGINE_NAME = "SWIFT TRADE INTRADAY"
 ENGINE_VERSION = "2.0.0"
-TIMEFRAMES = {"trend": "1h", "setup": "15m", "entry": "5m"}
-EMA_FAST, EMA_MID, EMA_SLOW = 9, 20, 50
-RSI_PERIOD, ATR_PERIOD = 14, 14
-MACD_FAST, MACD_SLOW, MACD_SIGNAL = 12, 26, 9
-MIN_BARS, RESISTANCE_LOOKBACK = 60, 20
-MIN_VOLUME_RATIO, RSI_MIN, RSI_MAX = 1.30, 50.0, 70.0
-MIN_RISK_REWARD, MAX_ENTRY_EXTENSION_PCT, MAX_ENTRY_RISK_PCT = 2.0, 1.5, 1.5
+
+TIMEFRAMES = {
+    "trend": "1h",
+    "setup": "15m",
+    "entry": "5m",
+}
+
+# Indicator parameters
+EMA_FAST = 9
+EMA_MID = 20
+EMA_SLOW = 50
+RSI_PERIOD = 14
+ATR_PERIOD = 14
+MACD_FAST = 12
+MACD_SLOW = 26
+MACD_SIGNAL = 9
+
+# Validation & filters
+MIN_BARS = 60
+RESISTANCE_LOOKBACK = 20
+MIN_VOLUME_RATIO = 1.30
+RSI_MIN = 50.0
+RSI_MAX = 70.0
+MIN_RISK_REWARD = 2.0
+MAX_ENTRY_EXTENSION_PCT = 1.5
+MAX_ENTRY_RISK_PCT = 1.5
 MAX_SIGNALS = 3
+
 REQUIRED_COLUMNS = ["Open", "High", "Low", "Close", "Volume"]
 
+# Sector mapping (NSE symbols)
 SECTORS = {
-    "Bank": ["KOTAKBANK","ICICIBANK","SBIN","HDFCBANK","AXISBANK"],
-    "IT": ["TCS","HCLTECH","INFY","WIPRO","TECHM"],
-    "Auto": ["M&M","MARUTI","BAJAJ-AUTO","EICHERMOT"],
-    "Pharma": ["DRREDDY","DIVISLAB","SUNPHARMA","CIPLA"],
-    "Energy": ["RELIANCE","ONGC","COALINDIA","NTPC"],
-    "FMCG": ["ITC","HINDUNILVR","NESTLEIND","BRITANNIA"],
-    "Metal": ["TATASTEEL","JSWSTEEL","HINDALCO","VEDL"],
-    "PSU": ["BEL","IRFC","RVNL","BHEL"],
-    "Defence": ["HAL","BEL","BHEL","MAZDOCK"],
-    "Others": ["ASIANPAINT","TITAN","TRENT","ADANIENT","LT"],
+    "Bank": ["KOTAKBANK", "ICICIBANK", "SBIN", "HDFCBANK", "AXISBANK"],
+    "IT": ["TCS", "HCLTECH", "INFY", "WIPRO", "TECHM"],
+    "Auto": ["M&M", "MARUTI", "BAJAJ-AUTO", "EICHERMOT"],
+    "Pharma": ["DRREDDY", "DIVISLAB", "SUNPHARMA", "CIPLA"],
+    "Energy": ["RELIANCE", "ONGC", "COALINDIA", "NTPC"],
+    "FMCG": ["ITC", "HINDUNILVR", "NESTLEIND", "BRITANNIA"],
+    "Metal": ["TATASTEEL", "JSWSTEEL", "HINDALCO", "VEDL"],
+    "PSU": ["BEL", "IRFC", "RVNL", "BHEL"],
+    "Defence": ["HAL", "BEL", "BHEL", "MAZDOCK"],
+    "Others": ["ASIANPAINT", "TITAN", "TRENT", "ADANIENT", "LT"],
 }
 
 
+# ---------------------------------------------------------------------------
+# Data Validation
+# ---------------------------------------------------------------------------
+
 def validate_frame(frame: Optional[pd.DataFrame], min_bars: int = MIN_BARS) -> bool:
+    """
+    Validate OHLCV DataFrame for indicator calculation.
+    Returns True only if the frame is clean and usable.
+    """
     if not isinstance(frame, pd.DataFrame) or len(frame) < min_bars:
         return False
 
-    if not all(c in frame.columns for c in REQUIRED_COLUMNS):
+    if not all(col in frame.columns for col in REQUIRED_COLUMNS):
         return False
 
     if not isinstance(frame.index, pd.DatetimeIndex):
@@ -44,165 +85,350 @@ def validate_frame(frame: Optional[pd.DataFrame], min_bars: int = MIN_BARS) -> b
         return False
 
     try:
-        x = frame[REQUIRED_COLUMNS].apply(pd.to_numeric, errors="coerce")
+        data = frame[REQUIRED_COLUMNS].apply(pd.to_numeric, errors="coerce")
 
-        if x.isna().any().any():
+        if data.isna().any().any():
             return False
 
-        if not np.isfinite(x.to_numpy(dtype=float)).all():
+        values = data.to_numpy(dtype=float)
+        if not np.isfinite(values).all():
             return False
 
-        if not (x["Volume"] >= 0).all():
+        if not (data["Volume"] >= 0).all():
             return False
 
-        if not (x["Low"] > 0).all():
+        if not (data["Low"] > 0).all():
             return False
 
-        if not (x["High"] >= x["Low"]).all():
+        if not (data["High"] >= data["Low"]).all():
             return False
 
-        if not (x["High"] >= x["Open"]).all():
+        if not (data["High"] >= data["Open"]).all():
             return False
 
-        if not (x["High"] >= x["Close"]).all():
+        if not (data["High"] >= data["Close"]).all():
             return False
 
-        if not (x["Low"] <= x["Open"]).all():
+        if not (data["Low"] <= data["Open"]).all():
             return False
 
-        if not (x["Low"] <= x["Close"]).all():
+        if not (data["Low"] <= data["Close"]).all():
             return False
 
         return True
 
     except Exception:
         return False
-        
-        
+
+
+# ---------------------------------------------------------------------------
+# Indicator Calculation
+# ---------------------------------------------------------------------------
 
 def calculate_indicators(frame: pd.DataFrame) -> pd.DataFrame:
+    """
+    Calculate all technical indicators required by the engine.
+    Returns an empty DataFrame if validation fails.
+    """
     if not validate_frame(frame):
-     return pd.DataFrame()
-    d = frame.copy()
-    d[REQUIRED_COLUMNS] = d[REQUIRED_COLUMNS].apply(
-    pd.to_numeric, errors="coerce"
-    )
-    c, h, l = d["Close"], d["High"], d["Low"]
-    d["EMA9"] = c.ewm(span=EMA_FAST, adjust=False).mean()
-    d["EMA20"] = c.ewm(span=EMA_MID, adjust=False).mean()
-    d["EMA50"] = c.ewm(span=EMA_SLOW, adjust=False).mean()
-    delta = c.diff()
-    ag = delta.clip(lower=0).ewm(alpha=1/RSI_PERIOD, adjust=False, min_periods=RSI_PERIOD).mean()
-    al = (-delta.clip(upper=0)).ewm(alpha=1/RSI_PERIOD, adjust=False, min_periods=RSI_PERIOD).mean()
-    rs = ag / al.replace(0, np.nan)
-    
-    mf = c.ewm(span=MACD_FAST, adjust=False).mean()
-    ms = c.ewm(span=MACD_SLOW, adjust=False).mean()
-    d["MACD"] = mf - ms
-    d["MACD_SIGNAL"] = d["MACD"].ewm(span=MACD_SIGNAL, adjust=False).mean()
-    rsi = 100 - 100 / (1 + rs)
-    rsi = rsi.where(al.ne(0), 100.0)
-    rsi = rsi.where(ag.ne(0), 0.0)
-    rsi = rsi.mask(ag.eq(0) & al.eq(0), 50.0)
-    d["RSI"] = rsi
-    pc = c.shift(1)
-    tr = pd.concat([h-l, (h-pc).abs(), (l-pc).abs()], axis=1).max(axis=1)
-    d["ATR"] = tr.ewm(alpha=1/ATR_PERIOD, adjust=False, min_periods=ATR_PERIOD).mean()
-    d["VOLUME_AVG"] = d["Volume"].shift(1).rolling(20, min_periods=10).mean()
-    d["VOLUME_RATIO"] = d["Volume"] / d["VOLUME_AVG"].replace(0, np.nan)
-    return d
+        return pd.DataFrame()
+
+    df = frame.copy()
+    df[REQUIRED_COLUMNS] = df[REQUIRED_COLUMNS].apply(pd.to_numeric, errors="coerce")
+
+    close = df["Close"]
+    high = df["High"]
+    low = df["Low"]
+
+    # EMAs
+    df["EMA9"] = close.ewm(span=EMA_FAST, adjust=False).mean()
+    df["EMA20"] = close.ewm(span=EMA_MID, adjust=False).mean()
+    df["EMA50"] = close.ewm(span=EMA_SLOW, adjust=False).mean()
+
+    # RSI (Wilder-style)
+    delta = close.diff()
+    gain = delta.clip(lower=0).ewm(alpha=1 / RSI_PERIOD, adjust=False, min_periods=RSI_PERIOD).mean()
+    loss = (-delta.clip(upper=0)).ewm(alpha=1 / RSI_PERIOD, adjust=False, min_periods=RSI_PERIOD).mean()
+
+    rs = gain / loss.replace(0, np.nan)
+    rsi = 100 - (100 / (1 + rs))
+    rsi = rsi.where(loss.ne(0), 100.0)
+    rsi = rsi.where(gain.ne(0), 0.0)
+    rsi = rsi.mask(gain.eq(0) & loss.eq(0), 50.0)
+    df["RSI"] = rsi
+
+    # MACD
+    ema_fast = close.ewm(span=MACD_FAST, adjust=False).mean()
+    ema_slow = close.ewm(span=MACD_SLOW, adjust=False).mean()
+    df["MACD"] = ema_fast - ema_slow
+    df["MACD_SIGNAL"] = df["MACD"].ewm(span=MACD_SIGNAL, adjust=False).mean()
+
+    # ATR
+    prev_close = close.shift(1)
+    tr = pd.concat(
+        [
+            high - low,
+            (high - prev_close).abs(),
+            (low - prev_close).abs(),
+        ],
+        axis=1,
+    ).max(axis=1)
+    df["ATR"] = tr.ewm(alpha=1 / ATR_PERIOD, adjust=False, min_periods=ATR_PERIOD).mean()
+
+    # Volume ratio
+    df["VOLUME_AVG"] = df["Volume"].shift(1).rolling(20, min_periods=10).mean()
+    df["VOLUME_RATIO"] = df["Volume"] / df["VOLUME_AVG"].replace(0, np.nan)
+
+    return df
+
+
+# ---------------------------------------------------------------------------
+# Timeframe Analysis
+# ---------------------------------------------------------------------------
 
 def analyze_trend(hourly: pd.DataFrame) -> Dict[str, Any]:
-    d = calculate_indicators(hourly)
-    if d.empty or pd.isna(d.iloc[-1]["EMA50"]):
-        return {"valid": False, "bullish": False, "reason": "Insufficient 1H history"}
-    c, p = d.iloc[-1], d.iloc[-2]
-    ok = bool(c.Close > c.EMA20 > c.EMA50 and c.EMA20 >= p.EMA20)
-    return {"valid": True, "bullish": ok, "reason": "1H uptrend" if ok else "1H trend not confirmed"}
+    """
+    1H trend filter.
+    Requires price above EMA20 > EMA50 and rising EMA20.
+    """
+    df = calculate_indicators(hourly)
+
+    if df.empty or pd.isna(df.iloc[-1]["EMA50"]):
+        return {
+            "valid": False,
+            "bullish": False,
+            "reason": "Insufficient 1H history",
+        }
+
+    current = df.iloc[-1]
+    previous = df.iloc[-2]
+
+    is_bullish = bool(
+        current.Close > current.EMA20 > current.EMA50
+        and current.EMA20 >= previous.EMA20
+    )
+
+    return {
+        "valid": True,
+        "bullish": is_bullish,
+        "reason": "1H uptrend" if is_bullish else "1H trend not confirmed",
+    }
+
 
 def analyze_setup(fifteen_min: pd.DataFrame) -> Dict[str, Any]:
-    d = calculate_indicators(fifteen_min)
-    if d.empty or pd.isna(d.iloc[-1]["VOLUME_RATIO"]):
-        return {"valid": False, "bullish": False, "score": 0, "reason": "Insufficient 15M history"}
-    c, p = d.iloc[-1], d.iloc[-2]
-    prior = d.iloc[-(RESISTANCE_LOOKBACK+1):-1]
+    """
+    15M setup detection.
+    Looks for breakout above recent resistance with supporting conditions.
+    """
+    df = calculate_indicators(fifteen_min)
+
+    if df.empty or pd.isna(df.iloc[-1]["VOLUME_RATIO"]):
+        return {
+            "valid": False,
+            "bullish": False,
+            "score": 0,
+            "reason": "Insufficient 15M history",
+        }
+
+    current = df.iloc[-1]
+    previous = df.iloc[-2]
+    prior = df.iloc[-(RESISTANCE_LOOKBACK + 1) : -1]
+
     if len(prior) < RESISTANCE_LOOKBACK:
-        return {"valid": False, "bullish": False, "score": 0, "reason": "No resistance history"}
-    resistance = float(prior.High.max())
+        return {
+            "valid": False,
+            "bullish": False,
+            "score": 0,
+            "reason": "No resistance history",
+        }
+
+    resistance = float(prior["High"].max())
+
     conditions = {
-        "ema_trend": bool(c.Close > c.EMA20 > c.EMA50),
-        "momentum": bool(c.Close > p.Close),
-        "macd": bool(c.MACD > c.MACD_SIGNAL and c.MACD > p.MACD),
-        "rsi": bool(RSI_MIN <= c.RSI <= RSI_MAX),
-        "volume": bool(c.VOLUME_RATIO >= MIN_VOLUME_RATIO),
+        "ema_trend": bool(current.Close > current.EMA20 > current.EMA50),
+        "momentum": bool(current.Close > previous.Close),
+        "macd": bool(current.MACD > current.MACD_SIGNAL and current.MACD > previous.MACD),
+        "rsi": bool(RSI_MIN <= current.RSI <= RSI_MAX),
+        "volume": bool(current.VOLUME_RATIO >= MIN_VOLUME_RATIO),
     }
+
     score = sum(conditions.values())
-    breakout = bool(c.Close > resistance)
-    macd_cross = bool(c.MACD > c.MACD_SIGNAL and p.MACD <= p.MACD_SIGNAL)
-    good = bool(breakout and score >= 4)
-    return {"valid": True, "bullish": good, "score": int(score), "conditions": conditions,
-            "breakout": breakout, "resistance": resistance, "macd_cross": macd_cross,
-            "price": float(c.Close), "rsi": float(c.RSI), "volume_ratio": float(c.VOLUME_RATIO),
-            "data_time": c.name.isoformat(),
-            "reason": "15M breakout confirmed" if good else "15M breakout/setup not confirmed"}
+    breakout = bool(current.Close > resistance)
+    macd_cross = bool(
+        current.MACD > current.MACD_SIGNAL and previous.MACD <= previous.MACD_SIGNAL
+    )
+
+    is_good = bool(breakout and score >= 4)
+
+    return {
+        "valid": True,
+        "bullish": is_good,
+        "score": int(score),
+        "conditions": conditions,
+        "breakout": breakout,
+        "resistance": resistance,
+        "macd_cross": macd_cross,
+        "price": float(current.Close),
+        "rsi": float(current.RSI),
+        "volume_ratio": float(current.VOLUME_RATIO),
+        "data_time": current.name.isoformat(),
+        "reason": "15M breakout confirmed" if is_good else "15M breakout/setup not confirmed",
+    }
+
 
 def analyze_entry(five_min: pd.DataFrame, resistance: float) -> Dict[str, Any]:
-    d = calculate_indicators(five_min)
-    if d.empty or pd.isna(d.iloc[-1]["ATR"]):
-        return {"valid": False, "confirmed": False, "reason": "Insufficient 5M history"}
-    c, p = d.iloc[-1], d.iloc[-2]
-    checks = {"above_ema9": bool(c.Close > c.EMA9),
-              "higher_close": bool(c.Close > p.Close),
-              "holds_breakout": bool(c.Close >= resistance * 0.999)}
-    return {"valid": True, "confirmed": sum(checks.values()) >= 2, "conditions": checks,
-            "price": float(c.Close), "atr": float(c.ATR), "data_time": c.name.isoformat()}
+    """
+    5M entry confirmation.
+    Requires price holding above breakout level with short-term strength.
+    """
+    df = calculate_indicators(five_min)
 
-def build_signal(symbol: str, sector: str, hourly: pd.DataFrame,
-                 fifteen_min: pd.DataFrame, five_min: pd.DataFrame) -> Dict[str, Any]:
-    trend, setup = analyze_trend(hourly), analyze_setup(fifteen_min)
-    entry = analyze_entry(five_min, setup["resistance"]) if setup["valid"] else {"valid": False, "confirmed": False}
-    status, note = "WAIT", "Waiting for a valid setup"
-    price = float(five_min.Close.iloc[-1]) if isinstance(five_min, pd.DataFrame) and not five_min.empty else np.nan
-    ep = sl = target = risk_pct = rr = np.nan
+    if df.empty or pd.isna(df.iloc[-1]["ATR"]):
+        return {
+            "valid": False,
+            "confirmed": False,
+            "reason": "Insufficient 5M history",
+        }
+
+    current = df.iloc[-1]
+    previous = df.iloc[-2]
+
+    checks = {
+        "above_ema9": bool(current.Close > current.EMA9),
+        "higher_close": bool(current.Close > previous.Close),
+        "holds_breakout": bool(current.Close >= resistance * 0.999),
+    }
+
+    return {
+        "valid": True,
+        "confirmed": sum(checks.values()) >= 2,
+        "conditions": checks,
+        "price": float(current.Close),
+        "atr": float(current.ATR),
+        "data_time": current.name.isoformat(),
+    }
+
+
+# ---------------------------------------------------------------------------
+# Signal Builder
+# ---------------------------------------------------------------------------
+
+def _safe_round(value: Any, digits: int = 2) -> Optional[float]:
+    """Round finite numeric values; return None otherwise."""
+    try:
+        num = float(value)
+        return round(num, digits) if np.isfinite(num) else None
+    except (TypeError, ValueError):
+        return None
+
+
+def build_signal(
+    symbol: str,
+    sector: str,
+    hourly: pd.DataFrame,
+    fifteen_min: pd.DataFrame,
+    five_min: pd.DataFrame,
+) -> Dict[str, Any]:
+    """
+    Combine 1H trend + 15M setup + 5M entry into a final signal.
+    """
+    trend = analyze_trend(hourly)
+    setup = analyze_setup(fifteen_min)
+
+    if setup["valid"]:
+        entry = analyze_entry(five_min, setup["resistance"])
+    else:
+        entry = {"valid": False, "confirmed": False}
+
+    status = "WAIT"
+    note = "Waiting for a valid setup"
+
+    price = np.nan
+    if isinstance(five_min, pd.DataFrame) and not five_min.empty:
+        price = float(five_min["Close"].iloc[-1])
+
+    entry_price = stop_loss = target = risk_pct = risk_reward = np.nan
+
+    # Decision tree
     if not trend["valid"] or not setup["valid"] or not entry["valid"]:
         note = "Required timeframe data/indicators unavailable"
+
     elif not trend["bullish"]:
-        status, note = "AVOID", trend["reason"]
+        status = "AVOID"
+        note = trend["reason"]
+
     elif not setup["bullish"]:
-        status, note = "WAIT", setup["reason"]
+        status = "WAIT"
+        note = setup["reason"]
+
     elif not entry["confirmed"]:
-        status, note = "TRIGGER", "15M breakout found; waiting for 5M confirmation"
+        status = "TRIGGER"
+        note = "15M breakout found; waiting for 5M confirmation"
+
     else:
-        ep, atr = entry["price"], entry["atr"]
-        sl = min(ep - 1.5*atr, setup["resistance"] - 0.1*atr)
-        risk = ep - sl
-        risk_pct = risk/ep*100 if ep > 0 else np.nan
-        extension = (ep-setup["resistance"])/setup["resistance"]*100
+        entry_price = entry["price"]
+        atr = entry["atr"]
+
+        stop_loss = min(
+            entry_price - 1.5 * atr,
+            setup["resistance"] - 0.1 * atr,
+        )
+
+        risk = entry_price - stop_loss
+        risk_pct = (risk / entry_price * 100) if entry_price > 0 else np.nan
+        extension = (entry_price - setup["resistance"]) / setup["resistance"] * 100
+
         if risk <= 0 or risk_pct > MAX_ENTRY_RISK_PCT:
-            status, note = "LATE", "Risk exceeds the configured entry limit"
+            status = "LATE"
+            note = "Risk exceeds the configured entry limit"
         elif extension > MAX_ENTRY_EXTENSION_PCT:
-            status, note = "LATE", "Price is extended above breakout"
+            status = "LATE"
+            note = "Price is extended above breakout"
         else:
-            target = ep + MIN_RISK_REWARD*risk
-            rr = (target-ep)/risk
-            status, note = "BUY", "1H trend + 15M breakout + 5M confirmation"
-    def val(x, digits=2):
-        return round(float(x), digits) if np.isfinite(x) else None
-    return {"Stock": symbol, "Sector": sector, "Status": status, "Score": int(setup.get("score",0)),
-            "LTP": val(price), "Entry": val(ep), "Stop Loss": val(sl), "Target": val(target),
-            "Risk %": val(risk_pct), "Risk:Reward": val(rr),
-            "Volume x": val(setup.get("volume_ratio",np.nan)),
-            "RSI 15M": val(setup.get("rsi",np.nan),1),
-            "Breakout Time": setup.get("data_time"), "Note": note, "_score": int(setup.get("score",0))}
+            target = entry_price + MIN_RISK_REWARD * risk
+            risk_reward = (target - entry_price) / risk
+            status = "BUY"
+            note = "1H trend + 15M breakout + 5M confirmation"
+
+    return {
+        "Stock": symbol,
+        "Sector": sector,
+        "Status": status,
+        "Score": int(setup.get("score", 0)),
+        "LTP": _safe_round(price),
+        "Entry": _safe_round(entry_price),
+        "Stop Loss": _safe_round(stop_loss),
+        "Target": _safe_round(target),
+        "Risk %": _safe_round(risk_pct),
+        "Risk:Reward": _safe_round(risk_reward),
+        "Volume x": _safe_round(setup.get("volume_ratio", np.nan)),
+        "RSI 15M": _safe_round(setup.get("rsi", np.nan), digits=1),
+        "Breakout Time": setup.get("data_time"),
+        "Note": note,
+        "_score": int(setup.get("score", 0)),
+    }
+
+
+# ---------------------------------------------------------------------------
+# Public API
+# ---------------------------------------------------------------------------
 
 def engine_status() -> Dict[str, str]:
-    return {"name": ENGINE_NAME, "version": ENGINE_VERSION, "trend_timeframe": "1h",
-            "setup_timeframe": "15m", "entry_timeframe": "5m", "status": "CORE READY"}
+    """Return engine metadata."""
+    return {
+        "name": ENGINE_NAME,
+        "version": ENGINE_VERSION,
+        "trend_timeframe": "1h",
+        "setup_timeframe": "15m",
+        "entry_timeframe": "5m",
+        "status": "CORE READY",
+    }
 
 
-def run_scan(active_sectors, force=False):
-    """Backward-compatible app.py entry point; data connector is loaded lazily."""
+def run_scan(active_sectors, force: bool = False):
+    """
+    Backward-compatible entry point.
+    Data connector is loaded lazily to keep this module pure.
+    """
     from intraday_data import run_scan as _run_scan
     return _run_scan(active_sectors, force=force)
-
-
