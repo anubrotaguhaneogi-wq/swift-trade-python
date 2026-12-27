@@ -354,17 +354,6 @@ elif scanner == "Delivery":
                     hide_index=True
                 )
                 
-                with st.expander("VIEW DETAILS"):
-                    details = pd.DataFrame([
-                        {"Field": key, "Value": value}
-                        for key, value in row.items()
-                    ])
-
-                    st.dataframe(
-                        details,
-                        use_container_width=True,
-                        hide_index=True
-                    )
 
         else:
             st.info("এই স্ক্যানে কোনো উপযুক্ত সেটআপ পাওয়া যায়নি।")
