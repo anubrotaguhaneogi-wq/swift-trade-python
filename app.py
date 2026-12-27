@@ -240,19 +240,81 @@ elif scanner == "Delivery":
             with st.spinner("Delivery daily data সংগ্রহ ও বিশ্লেষণ চলছে..."):
                 picks, skipped, all_rows = delivery_engine.scan_market(picked, force_refresh=force_refresh)
             st.session_state["delivery_result"] = {"picks": picks, "skipped": skipped, "rows": all_rows}
+
     result = st.session_state["delivery_result"]
     if result is not None:
         rows = result["rows"]
-        st.subheader("Delivery ফলাফল")
+        st.subheader("Delivery Results")
+
         if rows:
-            visible = pd.DataFrame(rows)
-            st.dataframe(visible, use_container_width=True, hide_index=True)
+            for index, row in enumerate(rows, start=1):
+                st.markdown("---")
+
+                col1, col2 = st.columns([2, 1])
+
+                with col1:
+                    st.markdown(
+                        f"### {row.get('symbol', 'Unknown')}"
+                    )
+
+                with col2:
+                    signal = str(row.get("signal", "UNKNOWN"))
+
+                    if signal == "BUY":
+                        st.success(signal)
+                    elif signal == "WAIT":
+                        st.warning(signal)
+                    else:
+                        st.info(signal)
+
+                score_col, volume_col = st.columns(2)
+
+                score_col.metric(
+                    "Score",
+                    row.get("score", "N/A")
+                )
+
+                volume = row.get("volume_ratio")
+
+                volume_label = (
+                    f"{float(volume):.2f}x"
+                    if pd.notna(volume)
+                    else "N/A"
+                )
+
+                volume_col.metric(
+                    "Volume Ratio",
+                    volume_label
+                )
+
+                with st.expander("VIEW DETAILS"):
+                    details = pd.DataFrame([
+                        {"Field": key, "Value": value}
+                        for key, value in row.items()
+                    ])
+
+                    st.dataframe(
+                        details,
+                        use_container_width=True,
+                        hide_index=True
+                    )
+
         else:
             st.info("এই স্ক্যানে কোনো উপযুক্ত সেটআপ পাওয়া যায়নি।")
-        if result["skipped"]:
-            with st.expander(f"Skipped / Data issues ({len(result['skipped'])})"):
-                st.dataframe(pd.DataFrame(result["skipped"], columns=["Symbol", "Reason"]), use_container_width=True, hide_index=True)
 
+        if result["skipped"]:
+            with st.expander(
+                f"Skipped / Data issues ({len(result['skipped'])})"
+            ):
+                st.dataframe(
+                    pd.DataFrame(
+                        result["skipped"],
+                        columns=["Symbol", "Reason"]
+                    ),
+                    use_container_width=True,
+                    hide_index=True
+                )
+                
 else:
     st.subheader("Commodity Scanner — Global Futures Reference")
     st.warning("এটি Yahoo global futures reference data; MCX India contract feed নয়। এই ফলাফল দেখে MCX trade execute করবেন না।")
