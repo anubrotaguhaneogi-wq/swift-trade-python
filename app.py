@@ -154,18 +154,79 @@ if scanner == "Intraday":
             with st.spinner("Intraday market data সংগ্রহ ও বিশ্লেষণ চলছে..."):
                 rows, skipped = intraday_engine.run_scan(picked, force=force_refresh)
             st.session_state["intraday_result"] = {"rows": rows, "skipped": skipped}
+    
     result = st.session_state["intraday_result"]
     if result is not None:
         rows = result["rows"]
-        st.subheader("Intraday ফলাফল")
+        st.subheader("Intraday Results")
+
         if rows:
-            visible = pd.DataFrame([{k: v for k, v in row.items() if not str(k).startswith("_")} for row in rows])
-            st.dataframe(visible, use_container_width=True, hide_index=True)
+            for index, row in enumerate(rows, start=1):
+                st.markdown("---")
+
+                col1, col2 = st.columns([2, 1])
+
+                with col1:
+                    st.markdown(f"### {row.get('Stock', 'Unknown')}")
+
+                with col2:
+                    status = str(row.get("Status", "UNKNOWN"))
+
+                    if status == "BUY":
+                        st.success(status)
+                    elif status in ("WAIT", "TRIGGER"):
+                        st.warning(status)
+                    else:
+                        st.error(status)
+
+                score_col, volume_col = st.columns(2)
+
+                score_col.metric(
+                    "Score",
+                    row.get("Score", "N/A")
+                )
+
+                volume = row.get("Volume x")
+                volume_label = (
+                    f"{float(volume):.2f}x"
+                    if pd.notna(volume)
+                    else "N/A"
+                )
+
+                volume_col.metric(
+                    "Volume Ratio",
+                    volume_label
+                )
+
+                with st.expander("VIEW DETAILS"):
+                    details = pd.DataFrame([
+                        {"Field": key, "Value": value}
+                        for key, value in row.items()
+                        if not str(key).startswith("_")
+                    ])
+
+                    st.dataframe(
+                        details,
+                        use_container_width=True,
+                        hide_index=True
+                    )
+
         else:
             st.info("এই স্ক্যানে কোনো উপযুক্ত সেটআপ পাওয়া যায়নি।")
+
         if result["skipped"]:
-            with st.expander(f"Skipped / Data issues ({len(result['skipped'])})"):
-                st.dataframe(pd.DataFrame(result["skipped"], columns=["Symbol", "Reason"]), use_container_width=True, hide_index=True)
+            with st.expander(
+                f"Skipped / Data issues ({len(result['skipped'])})"
+            ):
+                st.dataframe(
+                    pd.DataFrame(
+                        result["skipped"],
+                        columns=["Symbol", "Reason"]
+                    ),
+                    use_container_width=True,
+                    hide_index=True
+                )
+                
 
 elif scanner == "Delivery":
     st.subheader("Delivery Scanner — Daily / Weekly • 15–30 trading days")
