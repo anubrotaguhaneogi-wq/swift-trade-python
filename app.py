@@ -267,26 +267,93 @@ elif scanner == "Delivery":
                     else:
                         st.info(signal)
 
-                score_col, volume_col = st.columns(2)
+                
+    result = st.session_state["commodity_result"]
 
-                score_col.metric(
-                    "Score",
-                    row.get("score", "N/A")
+    if result is not None:
+        st.subheader("Commodity Results")
+
+        if result["rows"]:
+            for row in result["rows"]:
+                with st.container(border=True):
+
+                    symbol = row.get("symbol", "UNKNOWN")
+                    direction = row.get("direction", "NONE")
+                    status = row.get("status", "WAIT")
+                    score = int(row.get("score") or 0)
+                    volume = row.get("volume_ratio")
+
+                    if status == "SETUP_CONFIRMED":
+                        signal = (
+                            "BUY" if direction == "LONG"
+                            else "SELL" if direction == "SHORT"
+                            else "WAIT"
+                        )
+                    elif status == "BLOCKED":
+                        signal = "DATA BLOCKED"
+                    else:
+                        signal = "WAIT"
+
+                    col1, col2 = st.columns([2, 1])
+
+                    with col1:
+                        st.markdown(f"### {symbol}")
+
+                    with col2:
+                        if signal == "BUY":
+                            st.success(signal)
+                        elif signal == "SELL":
+                            st.error(signal)
+                        elif signal == "WAIT":
+                            st.warning(signal)
+                        else:
+                            st.info(signal)
+
+                    score_col, volume_col = st.columns(2)
+
+                    with score_col:
+                        st.metric("SCORE", f"{score}/3")
+                        st.progress(max(0.0, min(score / 3, 1.0)))
+
+                    with volume_col:
+                        volume_text = (
+                            f"{float(volume):.2f}x"
+                            if volume is not None and pd.notna(volume)
+                            else "N/A"
+                        )
+                        st.metric("VOLUME RATIO", volume_text)
+
+                    if status == "BLOCKED":
+                        st.caption("Data Status: Blocked")
+                    elif row.get("timestamp"):
+                        st.caption("Data Status: Timestamp available")
+                    else:
+                        st.caption("Data Status: Check required")
+
+                    with st.expander("VIEW DETAILS"):
+                        details = pd.DataFrame([
+                            {"Field": key, "Value": value}
+                            for key, value in row.items()
+                        ])
+                        st.dataframe(
+                            details,
+                            use_container_width=True,
+                            hide_index=True
+                        )
+
+        else:
+            st.info("No Commodity results available.")
+
+        if result["errors"]:
+            with st.expander(
+                f"Data Errors ({len(result['errors'])})"
+            ):
+                st.dataframe(
+                    pd.DataFrame(result["errors"]),
+                    use_container_width=True,
+                    hide_index=True
                 )
-
-                volume = row.get("volume_ratio")
-
-                volume_label = (
-                    f"{float(volume):.2f}x"
-                    if pd.notna(volume)
-                    else "N/A"
-                )
-
-                volume_col.metric(
-                    "Volume Ratio",
-                    volume_label
-                )
-
+                
                 with st.expander("VIEW DETAILS"):
                     details = pd.DataFrame([
                         {"Field": key, "Value": value}
