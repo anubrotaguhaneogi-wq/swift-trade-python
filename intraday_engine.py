@@ -301,7 +301,13 @@ def analyze_entry(five_min: pd.DataFrame, resistance: float) -> Dict[str, Any]:
 
     return {
         "valid": True,
-        "confirmed": sum(checks.values()) >= 2,
+        "confirmed": bool(
+    checks["holds_breakout"]
+    and (
+        checks["above_ema9"]
+        or checks["higher_close"]
+    )
+),
         "conditions": checks,
         "price": float(current.Close),
         "atr": float(current.ATR),
