@@ -1,12 +1,355 @@
+
 from __future__ import annotations
 
+import time
 import pandas as pd
 import streamlit as st
 
 import intraday_engine
 import delivery_engine
 import commodity_engine
-# Commodity engine compatibility fallback
+
+
+# ============================================================
+# SWIFT TRADE | DYNAMIC CLASSIC DASHBOARD
+# VERSION: 3.0.0
+# ============================================================
+
+st.set_page_config(
+    page_title="Swift Trade | Classic Dashboard",
+    page_icon="📈",
+    layout="wide",
+    initial_sidebar_state="collapsed",
+)
+
+
+# ============================================================
+# THEME CONFIGURATION
+# ============================================================
+
+st.markdown("""
+<style>
+
+.stApp {
+    background: #050807;
+    color: #E8EEE9;
+}
+
+.block-container {
+    max-width: 1800px;
+    padding: 0.7rem 0.55rem 1rem 0.55rem;
+}
+
+h1, h2, h3 {
+    color: #D4AF37 !important;
+}
+
+p, label {
+    color: #D8DED9;
+}
+
+/* GOLDEN HEADER */
+
+.swift-header {
+    background: linear-gradient(90deg, #10150F, #201A08);
+    border: 1px solid #A98927;
+    border-radius: 8px;
+    padding: 12px;
+    margin-bottom: 12px;
+}
+
+.swift-title {
+    color: #D4AF37;
+    font-size: 25px;
+    font-weight: 900;
+    letter-spacing: 1px;
+}
+
+.swift-subtitle {
+    color: #AEB8AE;
+    font-size: 11px;
+}
+
+/* COMPACT CONTROLS */
+
+.stButton > button {
+    background: #171B12;
+    color: #D4AF37;
+    border: 1px solid #A98927;
+    border-radius: 5px;
+    min-height: 36px;
+    font-size: 13px;
+    font-weight: 800;
+}
+
+.stButton > button:hover {
+    background: #24351E;
+    color: #00E676;
+    border-color: #00E676;
+}
+
+div[data-baseweb="select"] > div {
+    background: #101612;
+    border-color: #8D762D;
+}
+
+[data-testid="stMetric"] {
+    background: #101612;
+    border: 1px solid #8D762D;
+    border-radius: 6px;
+    padding: 7px;
+}
+
+/* TABLE WRAPPER */
+
+[data-testid="stDataFrame"] {
+    border: 1px solid #806B27;
+    border-radius: 5px;
+    background: #050807;
+}
+
+/* EXPANDERS */
+
+[data-testid="stExpander"] {
+    border: 1px solid #806B27;
+    border-radius: 5px;
+    background: #0C110E;
+}
+
+/* CAPTIONS */
+
+[data-testid="stCaptionContainer"] {
+    color: #AEB8AE;
+    font-size: 11px;
+}
+
+/* DIVIDER */
+
+hr {
+    border-color: #65531E;
+}
+
+</style>
+""", unsafe_allow_html=True)
+
+
+# ============================================================
+# HEADER
+# ============================================================
+
+st.markdown("""
+<div class="swift-header">
+    <div class="swift-title">SWIFT TRADE</div>
+    <div class="swift-subtitle">
+        DYNAMIC CLASSIC MARKET SCANNER
+        | INTRADAY • DELIVERY • COMMODITY
+    </div>
+</div>
+""", unsafe_allow_html=True)
+
+
+# ============================================================
+# SESSION STATE
+# ============================================================
+
+DEFAULT_STATES = {
+    "intraday_result": None,
+    "delivery_result": None,
+    "commodity_result": None,
+}
+
+for key, value in DEFAULT_STATES.items():
+    if key not in st.session_state:
+        st.session_state[key] = value
+
+
+# ============================================================
+# UNIVERSAL COMPACT TABLE ENGINE
+# ============================================================
+
+def render_compact_table(
+    rows,
+    preferred_columns=None,
+    key="results",
+):
+
+    if not rows:
+        st.info("No results available.")
+        return
+
+    df = pd.DataFrame([
+        {
+            k: v
+            for k, v in row.items()
+            if not str(k).startswith("_")
+        }
+        for row in rows
+    ])
+
+    if df.empty:
+        st.info("No displayable data.")
+        return
+
+    # Preferred columns first; retain all remaining fields.
+    preferred_columns = preferred_columns or []
+
+    first = [
+        col for col in preferred_columns
+        if col in df.columns
+    ]
+
+    remaining = [
+        col for col in df.columns
+        if col not in first
+    ]
+
+    df = df[first + remaining]
+
+    # Dynamic signal highlighting.
+    signal_columns = [
+        col for col in df.columns
+        if col.lower() in (
+            "status", "signal", "direction"
+        )
+    ]
+
+    def color_signal(value):
+        value = str(value).upper()
+
+        if value == "BUY" or value == "LONG":
+            return (
+                "background-color: #07351F;"
+                "color: #00E676;"
+                "font-weight: bold;"
+            )
+
+        if value in ("SELL", "SHORT", "AVOID"):
+            return (
+                "background-color: #3A1014;"
+                "color: #FF4545;"
+                "font-weight: bold;"
+            )
+
+        if value in (
+            "WAIT", "TRIGGER", "NONE"
+        ):
+            return (
+                "background-color: #332900;"
+                "color: #D4AF37;"
+                "font-weight: bold;"
+            )
+
+        if value in (
+            "BLOCKED", "DATA BLOCKED"
+        ):
+            return (
+                "background-color: #282020;"
+                "color: #FF7777;"
+                "font-weight: bold;"
+            )
+
+        return ""
+
+    styled = (
+        df.style
+        .set_properties(**{
+            "background-color": "#080D0A",
+            "color": "#E8EEE9",
+            "font-size": "11px",
+            "white-space": "nowrap",
+            "padding": "3px 5px",
+            "border-bottom": "1px solid #26352C",
+        })
+        .set_table_styles([
+            {
+                "selector": "th",
+                "props": [
+                    ("background-color", "#211B08"),
+                    ("color", "#D4AF37"),
+                    ("font-size", "11px"),
+                    ("font-weight", "bold"),
+                    ("white-space", "nowrap"),
+                    ("padding", "5px"),
+                    ("border-bottom", "2px solid #A98927"),
+                ],
+            },
+            {
+                "selector": "td",
+                "props": [
+                    ("white-space", "nowrap"),
+                    ("padding", "3px 5px"),
+                ],
+            },
+        ])
+    )
+
+    if signal_columns:
+        styled = styled.applymap(
+            color_signal,
+            subset=signal_columns,
+        )
+
+    table_height = min(
+        480,
+        42 + len(df) * 30,
+    )
+
+    st.dataframe(
+        styled,
+        use_container_width=True,
+        hide_index=True,
+        height=table_height,
+    )
+
+    # CSV EXPORT
+    st.download_button(
+        label="⬇ DOWNLOAD CSV",
+        data=df.to_csv(index=False).encode("utf-8-sig"),
+        file_name=f"swift_trade_{key}.csv",
+        mime="text/csv",
+        key=f"download_{key}",
+    )
+
+
+# ============================================================
+# SCANNER SELECTION
+# ============================================================
+
+scanner = st.radio(
+    "SELECT SCANNER",
+    ["Intraday", "Delivery", "Commodity"],
+    horizontal=True,
+    key="active_scanner",
+)
+
+force_refresh = st.checkbox(
+    "Force Refresh",
+    value=False,
+    help="Request fresh data instead of using available cached data.",
+)
+
+st.divider()
+
+
+# ============================================================
+# COMMON SCAN STATUS
+# ============================================================
+
+def show_scan_time(timestamp):
+
+    if timestamp:
+        st.caption(
+            "Last scan: "
+            + time.strftime(
+                "%d-%m-%Y %H:%M:%S",
+                time.localtime(timestamp),
+            )
+        )
+        
+# ============================================================
+# COMMODITY ENGINE COMPATIBILITY
+# ============================================================
+
 if not hasattr(commodity_engine, "COMMODITIES"):
     commodity_engine.COMMODITIES = {
         "Gold (COMEX)": "GC=F",
@@ -15,385 +358,340 @@ if not hasattr(commodity_engine, "COMMODITIES"):
         "Natural Gas (NYMEX)": "NG=F",
         "Copper (COMEX)": "HG=F",
     }
-st.set_page_config(
-    page_title="Swift Trade | Multi Scanner",
-    page_icon="📈",
-    layout="wide",
-    initial_sidebar_state="expanded",
-)
 
-st.markdown("""
-<style>
 
-.stApp {
-    background:
-        radial-gradient(circle at top left, #10233d 0%, #07111f 35%, #030912 100%);
-    color: #f5f7fa;
-}
-
-.block-container {
-    max-width: 1500px;
-    padding-top: 1.2rem;
-}
-
-h1, h2, h3 {
-    color: #ffffff !important;
-}
-
-[data-testid="stMetric"] {
-    background: rgba(8, 25, 45, 0.85);
-    border: 1px solid #164d7a;
-    border-radius: 14px;
-    padding: 14px;
-}
-
-[data-testid="stMetricValue"] {
-    color: #00e676 !important;
-}
-
-.stButton > button {
-    border-radius: 10px;
-    font-weight: 700;
-    border: 1px solid #1769aa;
-    background: #092544;
-    color: white;
-}
-
-.stButton > button:hover {
-    border-color: #00e676;
-    color: #00e676;
-}
-
-div[data-baseweb="select"] > div {
-    background-color: #0b1728;
-    border-color: #1d527d;
-}
-
-div[data-baseweb="input"] > div {
-    background-color: #0b1728;
-    border-color: #1d527d;
-}
-
-.swift-card {
-    background: linear-gradient(145deg, #0a1d33, #06111f);
-    border: 1px solid #174d78;
-    border-radius: 16px;
-    padding: 18px;
-    margin-bottom: 15px;
-    box-shadow: 0 8px 25px rgba(0,0,0,0.25);
-}
-
-.buy {
-    color: #00e676;
-    font-weight: 800;
-    font-size: 20px;
-}
-
-.wait {
-    color: #ffca28;
-    font-weight: 800;
-    font-size: 20px;
-}
-
-.sell {
-    color: #ff5252;
-    font-weight: 800;
-    font-size: 20px;
-}
-
-.small-muted {
-    color: #9fb0c0;
-    font-size: 13px;
-}
-
-</style>
-""", unsafe_allow_html=True)
-
-# ------------------------------------------------------------
-# SWIFT TRADE — ONE SELECTED ENGINE PER RUN
-# ------------------------------------------------------------
-
-st.markdown("""
-    # 📈 Swift Trade
-    ### তিনটি আলাদা Scanner • একটি Dashboard
-""")
-st.caption("শুধু নির্বাচিত Scanner চলবে। Intraday, Delivery ও Commodity ফলাফল আলাদা রাখা হয়।")
-
-# Independent result stores: changing scanner never overwrites another scanner's result.
-for _key in ("intraday_result", "delivery_result", "commodity_result"):
-    if _key not in st.session_state:
-        st.session_state[_key] = None
-
-c1, c2, c3 = st.columns(3)
-with c1:
-    st.metric("Intraday Engine", "READY")
-with c2:
-    st.metric("Delivery Engine", "READY")
-with c3:
-    st.metric("Commodity Engine", "REFERENCE")
-
-st.subheader("Scanner নির্বাচন করুন")
-scanner = st.radio(
-    "কোন Scanner চালাবেন?",
-    ["Intraday", "Delivery", "Commodity"],
-    horizontal=True,
-    key="active_scanner",
-)
-
-force_refresh = st.checkbox("Force refresh (cached data এড়িয়ে নতুন ডেটা আনুন)", value=False)
+# ============================================================
+# INTRADAY SCANNER
+# ============================================================
 
 if scanner == "Intraday":
-    st.subheader("Intraday Scanner — 1H / 15M / 5M")
+
+    st.subheader("INTRADAY | 1H • 15M • 5M")
+
     sectors = list(intraday_engine.SECTORS.keys())
-    picked = st.multiselect("Sector নির্বাচন করুন", sectors, default=sectors, key="intraday_sectors")
-    run_clicked = st.button("🔍 RUN INTRADAY SCAN", type="primary", use_container_width=True, key="run_intraday")
+
+    picked = st.multiselect(
+        "SELECT SECTORS",
+        sectors,
+        default=sectors,
+        key="intraday_sectors",
+    )
+
+    run_clicked = st.button(
+        "RUN INTRADAY SCAN",
+        type="primary",
+        use_container_width=True,
+        key="run_intraday",
+    )
+
     if run_clicked:
+
         if not picked:
-            st.warning("কমপক্ষে একটি Sector নির্বাচন করুন।")
+            st.warning("Select at least one sector.")
+
         else:
-            with st.spinner("Intraday market data সংগ্রহ ও বিশ্লেষণ চলছে..."):
-                rows, skipped = intraday_engine.run_scan(picked, force=force_refresh)
-            st.session_state["intraday_result"] = {"rows": rows, "skipped": skipped}
-    
-    result = st.session_state["intraday_result"]
-    if result is not None:
-        rows = result["rows"]
-        st.subheader("Intraday Results")
+            try:
+                with st.spinner("Scanning NSE stocks..."):
 
-        if rows:
-            for index, row in enumerate(rows, start=1):
-                st.markdown("---")
-
-                col1, col2 = st.columns([2, 1])
-
-                with col1:
-                    st.markdown(f"### {row.get('Stock', 'Unknown')}")
-
-                with col2:
-                    status = str(row.get("Status", "UNKNOWN"))
-
-                    if status == "BUY":
-                        st.success(status)
-                    elif status in ("WAIT", "TRIGGER"):
-                        st.warning(status)
-                    else:
-                        st.error(status)
-
-                score_col, volume_col = st.columns(2)
-
-                score_col.metric(
-                    "Score",
-                    row.get("Score", "N/A")
-                )
-
-                volume = row.get("Volume x")
-                volume_label = (
-                    f"{float(volume):.2f}x"
-                    if pd.notna(volume)
-                    else "N/A"
-                )
-
-                volume_col.metric(
-                    "Volume Ratio",
-                    volume_label
-                )
-
-                with st.expander("VIEW DETAILS"):
-                    details = pd.DataFrame([
-                        {"Field": key, "Value": value}
-                        for key, value in row.items()
-                        if not str(key).startswith("_")
-                    ])
-
-                    st.dataframe(
-                        details,
-                        use_container_width=True,
-                        hide_index=True
+                    rows, skipped = intraday_engine.run_scan(
+                        picked,
+                        force=force_refresh,
                     )
 
-        else:
-            st.info("এই স্ক্যানে কোনো উপযুক্ত সেটআপ পাওয়া যায়নি।")
+                st.session_state["intraday_result"] = {
+                    "rows": rows,
+                    "skipped": skipped,
+                    "at": time.time(),
+                }
 
-        if result["skipped"]:
+                st.success("Intraday scan completed.")
+
+            except Exception as exc:
+                st.error(f"Intraday scan failed: {exc}")
+
+    result = st.session_state["intraday_result"]
+
+    if result is not None:
+
+        st.subheader("INTRADAY RESULTS")
+
+        render_compact_table(
+            result.get("rows", []),
+            [
+                "Stock",
+                "Status",
+                "Score",
+                "Volume x",
+                "RSI 15M",
+                "LTP",
+                "Change %",
+                "Entry",
+                "Stop Loss",
+                "Target",
+                "Risk %",
+                "Price Time",
+                "Breakout Time",
+                "Sector",
+            ],
+            "intraday",
+        )
+
+        show_scan_time(result.get("at"))
+
+        skipped = result.get("skipped", [])
+
+        if skipped:
+
             with st.expander(
-                f"Skipped / Data issues ({len(result['skipped'])})"
+                f"SKIPPED / DATA ISSUES ({len(skipped)})"
             ):
+
                 st.dataframe(
                     pd.DataFrame(
-                        result["skipped"],
-                        columns=["Symbol", "Reason"]
+                        skipped,
+                        columns=["Symbol", "Reason"],
                     ),
                     use_container_width=True,
-                    hide_index=True
+                    hide_index=True,
                 )
-                
+
+
+# ============================================================
+# DELIVERY SCANNER
+# ============================================================
 
 elif scanner == "Delivery":
-    st.subheader("Delivery Scanner — Daily / Weekly • 15–30 trading days")
+
+    st.subheader("DELIVERY | DAILY • WEEKLY")
+
     sectors = list(delivery_engine.SECTORS.keys())
-    picked = st.multiselect("Sector নির্বাচন করুন", sectors, default=sectors, key="delivery_sectors")
-    run_clicked = st.button("🔍 RUN DELIVERY SCAN", type="primary", use_container_width=True, key="run_delivery")
+
+    picked = st.multiselect(
+        "SELECT SECTORS",
+        sectors,
+        default=sectors,
+        key="delivery_sectors",
+    )
+
+    run_clicked = st.button(
+        "RUN DELIVERY SCAN",
+        type="primary",
+        use_container_width=True,
+        key="run_delivery",
+    )
+
     if run_clicked:
+
         if not picked:
-            st.warning("কমপক্ষে একটি Sector নির্বাচন করুন।")
+            st.warning("Select at least one sector.")
+
         else:
-            with st.spinner("Delivery daily data সংগ্রহ ও বিশ্লেষণ চলছে..."):
-                picks, skipped, all_rows = delivery_engine.scan_market(picked, force_refresh=force_refresh)
-            st.session_state["delivery_result"] = {"picks": picks, "skipped": skipped, "rows": all_rows}
+            try:
+                with st.spinner("Scanning delivery stocks..."):
 
-    result = st.session_state["delivery_result"]
-    if result is not None:
-        rows = result["rows"]
-        st.subheader("Delivery Results")
-
-        if rows:
-            for index, row in enumerate(rows, start=1):
-                st.markdown("---")
-
-                col1, col2 = st.columns([2, 1])
-
-                with col1:
-                    st.markdown(
-                        f"### {row.get('symbol', 'Unknown')}"
+                    picks, skipped, all_rows = (
+                        delivery_engine.scan_market(
+                            picked,
+                            force_refresh=force_refresh,
+                        )
                     )
 
-                with col2:
-                    signal = str(row.get("signal", "UNKNOWN"))
+                st.session_state["delivery_result"] = {
+                    "picks": picks,
+                    "skipped": skipped,
+                    "rows": all_rows,
+                    "at": time.time(),
+                }
 
-                    if signal == "BUY":
-                        st.success(signal)
-                    elif signal == "WAIT":
-                        st.warning(signal)
-                    else:
-                        st.info(signal)
+                st.success("Delivery scan completed.")
 
-                
-    result = st.session_state["commodity_result"]
+            except Exception as exc:
+                st.error(f"Delivery scan failed: {exc}")
+
+    result = st.session_state["delivery_result"]
 
     if result is not None:
-        st.subheader("Commodity Results")
 
-        if result["rows"]:
-            for row in result["rows"]:
-                with st.container(border=True):
+        st.subheader("DELIVERY RESULTS")
 
-                    symbol = row.get("symbol", "UNKNOWN")
-                    direction = row.get("direction", "NONE")
-                    status = row.get("status", "WAIT")
-                    score = int(row.get("score") or 0)
-                    volume = row.get("volume_ratio")
+        render_compact_table(
+            result.get("rows", []),
+            [
+                "symbol",
+                "signal",
+                "score",
+                "volume_ratio",
+                "price",
+                "entry",
+                "stop_loss",
+                "target",
+                "risk_reward",
+                "rsi",
+            ],
+            "delivery",
+        )
 
-                    if status == "SETUP_CONFIRMED":
-                        signal = (
-                            "BUY" if direction == "LONG"
-                            else "SELL" if direction == "SHORT"
-                            else "WAIT"
-                        )
-                    elif status == "BLOCKED":
-                        signal = "DATA BLOCKED"
-                    else:
-                        signal = "WAIT"
+        show_scan_time(result.get("at"))
 
-                    col1, col2 = st.columns([2, 1])
+        skipped = result.get("skipped", [])
 
-                    with col1:
-                        st.markdown(f"### {symbol}")
+        if skipped:
 
-                    with col2:
-                        if signal == "BUY":
-                            st.success(signal)
-                        elif signal == "SELL":
-                            st.error(signal)
-                        elif signal == "WAIT":
-                            st.warning(signal)
-                        else:
-                            st.info(signal)
-
-                    score_col, volume_col = st.columns(2)
-
-                    with score_col:
-                        st.metric("SCORE", f"{score}/3")
-                        st.progress(max(0.0, min(score / 3, 1.0)))
-
-                    with volume_col:
-                        volume_text = (
-                            f"{float(volume):.2f}x"
-                            if volume is not None and pd.notna(volume)
-                            else "N/A"
-                        )
-                        st.metric("VOLUME RATIO", volume_text)
-
-                    if status == "BLOCKED":
-                        st.caption("Data Status: Blocked")
-                    elif row.get("timestamp"):
-                        st.caption("Data Status: Timestamp available")
-                    else:
-                        st.caption("Data Status: Check required")
-
-                    with st.expander("VIEW DETAILS"):
-                        details = pd.DataFrame([
-                            {"Field": key, "Value": value}
-                            for key, value in row.items()
-                        ])
-                        st.dataframe(
-                            details,
-                            use_container_width=True,
-                            hide_index=True
-                        )
-
-        else:
-            st.info("No Commodity results available.")
-
-        if result["errors"]:
             with st.expander(
-                f"Data Errors ({len(result['errors'])})"
+                f"SKIPPED / DATA ISSUES ({len(skipped)})"
             ):
-                st.dataframe(
-                    pd.DataFrame(result["errors"]),
-                    use_container_width=True,
-                    hide_index=True
-                )
-                
 
-        else:
-            st.info("এই স্ক্যানে কোনো উপযুক্ত সেটআপ পাওয়া যায়নি।")
-
-        if result["skipped"]:
-            with st.expander(
-                f"Skipped / Data issues ({len(result['skipped'])})"
-            ):
                 st.dataframe(
                     pd.DataFrame(
-                        result["skipped"],
-                        columns=["Symbol", "Reason"]
+                        skipped,
+                        columns=["Symbol", "Reason"],
                     ),
                     use_container_width=True,
-                    hide_index=True
+                    hide_index=True,
                 )
-                
+
+
+# ============================================================
+# COMMODITY SCANNER
+# ============================================================
+
 else:
-    st.subheader("Commodity Scanner — Global Futures Reference")
-    st.warning("এটি Yahoo global futures reference data; MCX India contract feed নয়। এই ফলাফল দেখে MCX trade execute করবেন না।")
-    commodities = list(commodity_engine.COMMODITIES.keys())
-    picked = st.multiselect("Commodity নির্বাচন করুন", commodities, default=commodities, key="commodity_selection")
-    run_clicked = st.button("🔍 RUN COMMODITY SCAN", type="primary", use_container_width=True, key="run_commodity")
+
+    st.subheader("COMMODITY | GLOBAL FUTURES")
+
+    st.warning(
+        "Yahoo global futures reference data. "
+        "This is not an MCX India contract feed."
+    )
+
+    commodities = list(
+        commodity_engine.COMMODITIES.keys()
+    )
+
+    picked = st.multiselect(
+        "SELECT COMMODITIES",
+        commodities,
+        default=commodities,
+        key="commodity_selection",
+    )
+
+    run_clicked = st.button(
+        "RUN COMMODITY SCAN",
+        type="primary",
+        use_container_width=True,
+        key="run_commodity",
+    )
+
     if run_clicked:
+
         if not picked:
-            st.warning("কমপক্ষে একটি Commodity নির্বাচন করুন।")
+            st.warning("Select at least one commodity.")
+
         else:
-            with st.spinner("Commodity reference data সংগ্রহ ও বিশ্লেষণ চলছে..."):
-                rows, errors = commodity_engine.scan_commodities(picked)
-            st.session_state["commodity_result"] = {"rows": rows, "errors": errors}
+            try:
+                with st.spinner("Scanning commodity markets..."):
+
+                    rows, errors = (
+                        commodity_engine.scan_commodities(
+                            picked
+                        )
+                    )
+
+                st.session_state["commodity_result"] = {
+                    "rows": rows,
+                    "errors": errors,
+                    "at": time.time(),
+                }
+
+                st.success("Commodity scan completed.")
+
+            except Exception as exc:
+                st.error(f"Commodity scan failed: {exc}")
+
     result = st.session_state["commodity_result"]
+
     if result is not None:
-        st.subheader("Commodity ফলাফল")
-        if result["rows"]:
-            st.dataframe(pd.DataFrame(result["rows"]), use_container_width=True, hide_index=True)
-        else:
-            st.info("কোনো Commodity result পাওয়া যায়নি।")
-        if result["errors"]:
-            with st.expander(f"Data errors ({len(result['errors'])})"):
-                st.dataframe(pd.DataFrame(result["errors"]), use_container_width=True, hide_index=True)
+
+        st.subheader("COMMODITY RESULTS")
+
+        commodity_rows = []
+
+        for row in result.get("rows", []):
+
+            item = dict(row)
+
+            status = str(
+                item.get("status", "WAIT")
+            ).upper()
+
+            direction = str(
+                item.get("direction", "NONE")
+            ).upper()
+
+            if status == "SETUP_CONFIRMED":
+
+                if direction == "LONG":
+                    signal = "BUY"
+
+                elif direction == "SHORT":
+                    signal = "SELL"
+
+                else:
+                    signal = "WAIT"
+
+            elif status == "BLOCKED":
+                signal = "AVOID"
+
+            else:
+                signal = "WAIT"
+
+            item["Signal"] = signal
+
+            commodity_rows.append(item)
+
+        render_compact_table(
+            commodity_rows,
+            [
+                "symbol",
+                "Signal",
+                "direction",
+                "score",
+                "volume_ratio",
+                "price",
+                "entry",
+                "stop_loss",
+                "target",
+                "status",
+                "timestamp",
+            ],
+            "commodity",
+        )
+
+        show_scan_time(result.get("at"))
+
+        errors = result.get("errors", [])
+
+        if errors:
+
+            with st.expander(
+                f"DATA ERRORS ({len(errors)})"
+            ):
+
+                st.dataframe(
+                    pd.DataFrame(errors),
+                    use_container_width=True,
+                    hide_index=True,
+                )
+
+
+# ============================================================
+# FOOTER
+# ============================================================
 
 st.divider()
-st.caption("ডেটা সোর্স: Yahoo Finance • এটি research/scanning tool, broker execution নয়। Live trading-এর আগে broker data মিলিয়ে paper-trading validation আবশ্যক।")
+
+st.caption(
+    "SWIFT TRADE | DYNAMIC CLASSIC DASHBOARD | "
+    "Yahoo Finance Research Data | "
+    "Verify market data with your broker before trading."
+)
