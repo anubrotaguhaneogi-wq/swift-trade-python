@@ -294,7 +294,7 @@ def clean_ohlcv(frame: Optional[pd.DataFrame]) -> pd.DataFrame:
         return pd.DataFrame(columns=REQUIRED_COLUMNS)
 
     df = df[~df.index.isna()]
-    df = df[\~df.index.duplicated(keep="last")]
+    df = df[~df.index.duplicated(keep="last")]
     df = df.sort_index()
 
     # Final OHLC consistency filter
