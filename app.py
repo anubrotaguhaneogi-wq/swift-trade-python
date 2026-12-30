@@ -284,7 +284,7 @@ def render_compact_table(
     )
 
     if signal_columns:
-        styled = styled.applymap(
+        styled = styled.map(
             color_signal,
             subset=signal_columns,
         )
