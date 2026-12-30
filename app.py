@@ -413,6 +413,102 @@ if scanner == "Intraday":
 
     if result is not None:
 
+        # =====================================================
+        # TOP 3 STOCK PICKS | DYNAMIC SUMMARY
+        # =====================================================
+
+        scan_rows = result.get("rows", [])
+
+        def safe_number(value):
+            try:
+                number = float(value)
+                return number if pd.notna(number) else 0.0
+            except (TypeError, ValueError):
+                return 0.0
+
+        eligible = [
+            row for row in scan_rows
+            if str(row.get("Status", "")).upper()
+            in ("BUY", "WAIT")
+        ]
+
+        top_picks = sorted(
+            eligible,
+            key=lambda row: (
+                str(row.get("Status", "")).upper() == "BUY",
+                safe_number(row.get("Score")),
+                safe_number(row.get("Volume x")),
+            ),
+            reverse=True,
+        )[:3]
+
+        if top_picks:
+
+            st.markdown("### TOP 3 STOCK PICKS")
+
+            for index, row in enumerate(top_picks, 1):
+
+                status = str(row.get("Status", "")).upper()
+
+                if status == "BUY":
+                    color = "#00C853"
+                    bg = "#092719"
+                else:
+                    color = "#E6B800"
+                    bg = "#302800"
+
+                stock = str(row.get("Stock", "N/A"))
+                score = row.get("Score", "N/A")
+                volume = row.get("Volume x", "N/A")
+                rsi = row.get("RSI 15M", "N/A")
+                ltp = row.get("LTP", "N/A")
+
+                st.markdown(
+                    f"""
+                    <div style="
+                        background:{bg};
+                        border:1px solid {color};
+                        border-radius:10px;
+                        padding:12px;
+                        margin-bottom:9px;
+                        color:#F2F2F2;
+                    ">
+                        <div style="
+                            display:flex;
+                            justify-content:space-between;
+                            font-weight:700;
+                            font-size:17px;
+                        ">
+                            <span>{index:02d}. {stock}</span>
+                            <span style="color:{color}">
+                                {status}
+                            </span>
+                        </div>
+                        <div style="
+                            display:flex;
+                            justify-content:space-between;
+                            align-items:center;
+                            gap:8px;
+                            margin-top:10px;
+                            font-size:13px;
+                            color:#BFC5C0;
+                        ">
+                            <span>
+                                Score {score} · Volume {volume}x · RSI {rsi}
+                            </span>
+                            <strong style="
+                                color:white;
+                                font-size:15px;
+                                white-space:nowrap;
+                            ">
+                                ₹{ltp}
+                            </strong>
+                        </div>
+                    </div>
+                    """,
+                    unsafe_allow_html=True,
+                )
+                
         st.subheader("INTRADAY RESULTS")
 
         render_compact_table(
