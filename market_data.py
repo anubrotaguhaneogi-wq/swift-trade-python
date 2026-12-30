@@ -1,4 +1,4 @@
-"""SWIFT TRADE | Dynamic Market Data Engine v2.1
+"""SWIFT TRADE | Dynamic Market Data Engine v2.2
 Provider-agnostic market data layer for NSE scanners.
 Only completed candles are returned. This module never places orders.
 """
@@ -26,7 +26,7 @@ except ImportError:
 # 1. CONFIGURATION
 # -----------------------------------------------------------------------------
 ENGINE_NAME = "SWIFT TRADE MARKET DATA"
-ENGINE_VERSION = "2.1.0"
+ENGINE_VERSION = "2.2.0"
 IST = "Asia/Kolkata"
 
 MARKET_OPEN = dt_time(9, 15)
@@ -77,28 +77,19 @@ YAHOO_MAX_ATTEMPTS = 3
 YAHOO_TIMEOUT_SECONDS = 20
 RETRY_BASE_SECONDS = 1.0
 
-# Optional comma-separated YYYY-MM-DD list from environment
-
-# NSE Capital Market trading holidays for 2027
+# NSE Capital Market trading holidays (extend via env or hardcode more years)
 NSE_HOLIDAYS = {
-    "2027-01-26",  # Republic Day
-    "2027-03-10",  # Id-Ul-Fitr
-    "2027-03-22",  # Holi
-    "2027-03-26",  # Good Friday
-    "2027-04-14",  # Ambedkar Jayanti
-    "2027-04-15",  # Ram Navami
-    "2027-04-19",  # Mahavir Jayanti
-    "2027-05-17",  # Bakri Id
-    "2027-06-16",  # Muharram
-    "2027-10-29",  # Diwali Laxmi Pujan
+    # 2026
+    "2026-01-26", "2026-03-03", "2026-03-26", "2026-04-03", "2026-04-14",
+    "2026-05-01", "2026-08-15", "2026-10-02", "2026-10-20", "2026-11-09",
+    # 2027
+    "2027-01-26", "2027-03-10", "2027-03-22", "2027-03-26", "2027-04-14",
+    "2027-04-15", "2027-04-19", "2027-05-17", "2027-06-16", "2027-10-29",
 } | {
     value.strip()
     for value in os.getenv("NSE_HOLIDAYS", "").split(",")
     if value.strip()
 }
-
-
-
 
 logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"))
 logger = logging.getLogger("swift_trade.market_data")
@@ -160,7 +151,7 @@ def is_nse_trading_day(day: date) -> bool:
 
 def _previous_trading_day(day: date) -> date:
     candidate = day - timedelta(days=1)
-    for _ in range(15):
+    for _ in range(20):
         if is_nse_trading_day(candidate):
             return candidate
         candidate -= timedelta(days=1)
@@ -183,7 +174,6 @@ def _latest_expected_close(current: pd.Timestamp, timeframe: str) -> pd.Timestam
     if timeframe == "1d":
         if is_nse_trading_day(day) and current >= _session_close(day):
             return _session_close(day)
-
         prior = _previous_trading_day(day)
         return _session_close(prior)
 
@@ -191,7 +181,8 @@ def _latest_expected_close(current: pd.Timestamp, timeframe: str) -> pd.Timestam
 
     def previous_session_close() -> pd.Timestamp:
         prior = _previous_trading_day(day)
-        count = (15 * 60 + 30 - (9 * 60 + 15)) // minutes
+        total_minutes = (15 * 60 + 30) - (9 * 60 + 15)
+        count = total_minutes // minutes
         return _session_open(prior) + pd.Timedelta(minutes=count * minutes)
 
     if not is_nse_trading_day(day) or current < _session_open(day):
@@ -203,10 +194,7 @@ def _latest_expected_close(current: pd.Timestamp, timeframe: str) -> pd.Timestam
     if completed_count <= 0:
         return previous_session_close()
 
-    close = _session_open(day) + pd.Timedelta(
-        minutes=completed_count * minutes
-    )
-
+    close = _session_open(day) + pd.Timedelta(minutes=completed_count * minutes)
     return min(close, _session_close(day))
 
 
@@ -232,58 +220,41 @@ def yahoo_symbol(symbol: str) -> str:
 def validate_ohlcv(frame: Optional[pd.DataFrame]) -> bool:
     if not isinstance(frame, pd.DataFrame) or frame.empty:
         return False
-
     if not all(col in frame.columns for col in REQUIRED_COLUMNS):
         return False
-
     try:
         values = frame[REQUIRED_COLUMNS].to_numpy(dtype=float)
     except (TypeError, ValueError):
         return False
-
     if not np.isfinite(values).all():
         return False
-
     if (frame["Volume"] < 0).any():
         return False
-
     if (frame["High"] < frame["Low"]).any():
         return False
     return True
- 
-    
+
 
 def _flatten_yahoo_columns(frame: pd.DataFrame) -> pd.DataFrame:
     df = frame.copy()
     if isinstance(df.columns, pd.MultiIndex):
-         
         required_names = set(REQUIRED_COLUMNS)
         selected_level = None
-
         for level in range(df.columns.nlevels):
             level_names = {
                 str(value).strip().title()
                 for value in df.columns.get_level_values(level)
             }
-
             if required_names.issubset(level_names):
                 selected_level = level
                 break
-
         if selected_level is None:
             return pd.DataFrame()
-
         df.columns = df.columns.get_level_values(selected_level)
-        
-            
-
-        
 
     df.columns = [str(col).strip().title() for col in df.columns]
-
     if "Close" not in df.columns and "Adj Close" in df.columns:
         df = df.rename(columns={"Adj Close": "Close"})
-
     return df
 
 
@@ -303,20 +274,17 @@ def clean_ohlcv(frame: Optional[pd.DataFrame]) -> pd.DataFrame:
         return pd.DataFrame(columns=REQUIRED_COLUMNS)
 
     df = df[REQUIRED_COLUMNS].copy()
-
     for col in REQUIRED_COLUMNS:
         df[col] = pd.to_numeric(df[col], errors="coerce")
 
     df = df.replace([np.inf, -np.inf], np.nan)
     df = df.dropna(subset=REQUIRED_COLUMNS)
-
     if df.empty:
         return pd.DataFrame(columns=REQUIRED_COLUMNS)
 
     try:
         idx = pd.to_datetime(df.index, errors="coerce")
         df.index = pd.DatetimeIndex(idx)
-
         if df.index.tz is None:
             df.index = df.index.tz_localize(IST, ambiguous="NaT", nonexistent="NaT")
         else:
@@ -325,8 +293,8 @@ def clean_ohlcv(frame: Optional[pd.DataFrame]) -> pd.DataFrame:
         logger.warning("Timestamp normalization failed: %s", exc)
         return pd.DataFrame(columns=REQUIRED_COLUMNS)
 
-    df = df[~df.index.isna()]
-    df = df[~df.index.duplicated(keep="last")]
+    df = df[\~df.index.isna()]
+    df = df[\~df.index.duplicated(keep="last")]
     df = df.sort_index()
 
     # Final OHLC consistency filter
@@ -338,7 +306,6 @@ def clean_ohlcv(frame: Optional[pd.DataFrame]) -> pd.DataFrame:
 
     if not validate_ohlcv(df):
         return pd.DataFrame(columns=REQUIRED_COLUMNS)
-
     return df
     # -----------------------------------------------------------------------------
 # 5. COMPLETED CANDLE AND FRESHNESS ENGINE
@@ -358,17 +325,16 @@ def completed_candles(
     current = normalize_timestamp(current or now_ist())
 
     if timeframe == "1d":
-        mask = []
-        for candle_day in df.index.date:
-            close = _session_close(candle_day)
-            mask.append(is_nse_trading_day(candle_day) and current >= close)
+        mask = [
+            is_nse_trading_day(candle_day) and current >= _session_close(candle_day)
+            for candle_day in df.index.date
+        ]
         return df.loc[mask].copy()
 
     minutes = BAR_MINUTES[timeframe]
     duration = pd.Timedelta(minutes=minutes)
     close_times = df.index + duration
 
-    # Keep only regular NSE-session bars that are fully completed
     session_starts = [
         _session_open(ts.date()) <= ts < _session_close(ts.date())
         and is_nse_trading_day(ts.date())
@@ -385,7 +351,6 @@ def completed_candles(
         & np.asarray(session_starts)
         & np.asarray(session_ends)
     )
-
     return df.loc[mask].copy()
 
 
@@ -409,7 +374,6 @@ def check_data_freshness(
         latest_close = latest + pd.Timedelta(minutes=BAR_MINUTES[timeframe])
 
     expected_close = _latest_expected_close(current, timeframe)
-
     lag_minutes = max(0.0, (expected_close - latest_close).total_seconds() / 60)
     limit = MAX_DATA_AGE_MINUTES[timeframe]
 
@@ -459,7 +423,6 @@ class YahooProvider(MarketDataProvider):
                     "Yahoo download %s %s attempt %s/%s",
                     ticker, timeframe, attempt + 1, YAHOO_MAX_ATTEMPTS,
                 )
-
                 raw = yf.download(
                     ticker,
                     period=YAHOO_PERIODS[timeframe],
@@ -469,14 +432,12 @@ class YahooProvider(MarketDataProvider):
                     threads=False,
                     timeout=YAHOO_TIMEOUT_SECONDS,
                 )
-
                 if raw is None or raw.empty:
                     raise RuntimeError(f"No Yahoo data returned for {ticker}")
 
                 cleaned = clean_ohlcv(raw)
                 if cleaned.empty:
                     raise RuntimeError(f"Yahoo returned invalid OHLCV for {ticker}")
-
                 return cleaned
 
             except Exception as exc:
@@ -508,11 +469,9 @@ class BrokerProvider(MarketDataProvider):
             symbol=normalize_symbol(symbol),
             timeframe=timeframe,
         )
-
         cleaned = clean_ohlcv(raw)
         if cleaned.empty:
             raise RuntimeError("Broker returned invalid or empty OHLCV data")
-
         return cleaned
         # -----------------------------------------------------------------------------
 # 7. MARKET DATA MANAGER AND CACHE
@@ -524,18 +483,13 @@ class MarketDataManager:
         self.cache: Dict[tuple, Dict[str, Any]] = {}
         self._lock = threading.RLock()
 
-
     def clear_cache(
         self,
         symbol: Optional[str] = None,
         timeframe: Optional[str] = None,
     ) -> None:
         """Clear all cached data or selected entries."""
-        normalized = (
-            normalize_symbol(symbol)
-            if symbol is not None
-            else None
-        )
+        normalized = normalize_symbol(symbol) if symbol is not None else None
 
         if timeframe is not None and timeframe not in TIMEFRAME_INTERVALS:
             raise ValueError(f"Unsupported timeframe: {timeframe}")
@@ -550,13 +504,9 @@ class MarketDataManager:
                 if (normalized is None or key[0] == normalized)
                 and (timeframe is None or key[1] == timeframe)
             ]
-
             for key in keys:
                 self.cache.pop(key, None)
-                
 
-            
-                
     def _get_cached(self, key: tuple, ttl: int) -> Optional[pd.DataFrame]:
         with self._lock:
             item = self.cache.get(key)
@@ -589,25 +539,20 @@ class MarketDataManager:
                 raise ValueError(f"Unsupported timeframe: {timeframe}")
 
             key = (safe_symbol, timeframe, self.provider_name)
-
             frame = None if force_refresh else self._get_cached(
                 key, CACHE_TTL_SECONDS[timeframe]
             )
-
             source = "CACHE" if frame is not None else "LIVE"
 
             if frame is None:
                 raw = self.provider.fetch(safe_symbol, timeframe)
                 frame = clean_ohlcv(raw)
-
                 if frame.empty:
                     raise RuntimeError("Provider returned no valid OHLCV data")
-
                 self._store_cache(key, frame)
 
             # Only completed candles are returned
             frame = completed_candles(frame, timeframe)
-
             if frame.empty:
                 raise RuntimeError("No completed NSE-session candles available")
 
@@ -618,9 +563,6 @@ class MarketDataManager:
             if not freshness["fresh"]:
                 with self._lock:
                     self.cache.pop(key, None)
-
-
-            
                 return MarketDataResult(
                     symbol=safe_symbol,
                     timeframe=timeframe,
@@ -701,8 +643,10 @@ def market_data_status(manager: MarketDataManager) -> Dict[str, Any]:
         ),
         "cache_entries": len(getattr(manager, "cache", {})),
     }
+
+
 # -----------------------------------------------------------------------------
-# 9. QUICK SELF-TEST (optional – remove in production if not needed)
+# 9. QUICK SELF-TEST
 # -----------------------------------------------------------------------------
 if __name__ == "__main__":
     print("=" * 60)
@@ -720,9 +664,7 @@ if __name__ == "__main__":
     print(f"Fresh       : {result.is_fresh}")
     print(f"Latest      : {result.latest_candle}")
     print(f"Age (min)   : {result.age_minutes}")
-    
+
     if result.success and result.data is not None:
         print(f"Candles     : {len(result.data)}")
         print(result.data.tail(3))
-        
-        
