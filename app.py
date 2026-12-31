@@ -167,7 +167,23 @@ div[role="radiogroup"] label {
     color: var(--gold);
     font-weight: 900;
 }
+/* PREMIUM SECTOR TAGS */
 
+span[data-baseweb="tag"] {
+    background: #123C30 !important;
+    border: 1px solid #00A878 !important;
+    border-radius: 7px !important;
+}
+
+span[data-baseweb="tag"] span {
+    color: #D9FBEF !important;
+    font-weight: 700 !important;
+}
+
+span[data-baseweb="tag"] svg {
+    fill: #D6B45C !important;
+    color: #D6B45C !important;
+}
 </style>
 """, unsafe_allow_html=True)
 
