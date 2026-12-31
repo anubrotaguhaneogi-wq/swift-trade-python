@@ -383,8 +383,7 @@ def calculate_indicators(
 
     # VOLUME RATIO
 
-    df["VOLUME_AVG"] = (
-  
+    # VOLUME RATIO
     # SAME TIME-OF-DAY VOLUME COMPARISON
 
     volume_by_time = df["Volume"].groupby(
