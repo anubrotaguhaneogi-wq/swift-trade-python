@@ -384,24 +384,21 @@ def calculate_indicators(
     # VOLUME RATIO
 
     df["VOLUME_AVG"] = (
-        df["Volume"]
-        .shift(1)
-        .rolling(
+  
+    # SAME TIME-OF-DAY VOLUME COMPARISON
+
+    volume_by_time = df["Volume"].groupby(
+        df.index.time,
+        sort=False,
+    )
+
+    df["VOLUME_AVG"] = volume_by_time.transform(
+        lambda values: values.shift(1).rolling(
             VOLUME_LOOKBACK,
             min_periods=MIN_VOLUME_SAMPLES,
-        )
-        .mean()
+        ).mean()
     )
-
-    df["VOLUME_RATIO"] = (
-        df["Volume"]
-        / df["VOLUME_AVG"].replace(0, np.nan)
-    )
-
-    return df
-
-
-# ---------------------------------------------------------------------------
+    
 # 1H TREND ANALYSIS
 # ---------------------------------------------------------------------------
 
