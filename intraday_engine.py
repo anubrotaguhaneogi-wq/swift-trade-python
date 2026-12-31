@@ -605,14 +605,14 @@ def analyze_entry(
         ),
     }
 
-      confirmed = bool(
-        checks["holds_breakout"]
-        and (
-            checks["above_ema9"]
-            or checks["higher_close"]
+          confirmed = bool(
+                checks["holds_breakout"]
+                and (
+                        checks["above_ema9"]
+                        or checks["higher_close"]
+                )
         )
-    )
-    return {
+        return {
 
         "valid": True,
 
