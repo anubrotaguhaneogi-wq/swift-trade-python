@@ -1,28 +1,26 @@
 
 """
-Swift Trade - Delivery Engine
-Version: 1.0
+SWIFT TRADE | PROFESSIONAL DELIVERY ENGINE
+Version: 3.0.0
+Market: NSE India
+Timeframe: Daily (1D)
 
 Purpose:
-- NSE delivery stock analysis
+- EMA 20/50 trend analysis
 - Fresh EMA 50 bullish crossover
-- EMA 20 trend confirmation
-- RSI and volume filters
-- Breakout confirmation
-- ATR-based stop loss and targets
+- Weekly trend confirmation
+- RSI and volume analysis
+- Breakout detection
+- ATR-based risk management
 
-Input:
-Daily OHLCV DataFrame
-
-IMPORTANT:
-Pass completed daily candles only.
-This engine does not fetch market data.
+Input: Completed daily OHLCV candles only.
+Market data is handled by market_data.py.
 """
 
 from typing import Any
 
-import pandas as pd
 import numpy as np
+import pandas as pd
 
 import market_data as market_data_engine
 from intraday_engine import SECTORS
@@ -31,6 +29,9 @@ from intraday_engine import SECTORS
 # =====================================================
 # CONFIGURATION
 # =====================================================
+
+ENGINE_NAME = "SWIFT TRADE DELIVERY"
+ENGINE_VERSION = "3.0.0"
 
 EMA_FAST = 20
 EMA_SLOW = 50
@@ -41,8 +42,8 @@ ATR_PERIOD = 14
 VOLUME_LOOKBACK = 20
 BREAKOUT_LOOKBACK = 20
 
-RSI_MIN = 50
-RSI_MAX = 72
+RSI_MIN = 50.0
+RSI_MAX = 72.0
 
 MIN_VOLUME_RATIO = 1.20
 
@@ -50,6 +51,9 @@ STOP_ATR_MULTIPLIER = 2.0
 TARGET_ATR_MULTIPLIER = 3.0
 
 MIN_REQUIRED_CANDLES = 120
+
+MIN_BUY_SCORE = 5
+MIN_WAIT_SCORE = 3
 
 
 # =====================================================
@@ -71,7 +75,9 @@ def validate_data(df: pd.DataFrame) -> pd.DataFrame:
         for column in data.columns
     ]
 
-    required = ["open", "high", "low", "close", "volume"]
+    required = [
+        "open", "high", "low", "close", "volume"
+    ]
 
     missing = [
         column for column in required
@@ -83,48 +89,56 @@ def validate_data(df: pd.DataFrame) -> pd.DataFrame:
             f"Missing required columns: {missing}"
         )
 
+    if not isinstance(data.index, pd.DatetimeIndex):
+        raise TypeError(
+            "Market data index must be DatetimeIndex"
+        )
+
+    data = data[~data.index.isna()]
+    data = data.sort_index()
+    data = data[
+        ~data.index.duplicated(keep="last")
+    ]
+
     for column in required:
         data[column] = pd.to_numeric(
             data[column],
             errors="coerce"
         )
 
+    data = data.replace(
+        [np.inf, -np.inf],
+        np.nan
+    )
+
     data = data.dropna(subset=required)
 
-    data = data[
-            (data["open"] > 0)
-            & (data["high"] > 0)
-            & (data["low"] > 0)
-            & (data["close"] > 0)
-            & (data["volume"] >= 0)
-            & (data["high"] >= data["low"])
-            & (data["high"] >= data["open"])
-            & (data["high"] >= data["close"])
-            & (data["low"] <= data["open"])
-            & (data["low"] <= data["close"])
-        ]
-    if not isinstance(data.index, pd.DatetimeIndex):
-        raise TypeError(
-            "Market data index must be a DatetimeIndex."
-        )
+    valid = (
+        (data["open"] > 0)
+        & (data["high"] > 0)
+        & (data["low"] > 0)
+        & (data["close"] > 0)
+        & (data["volume"] >= 0)
+        & (data["high"] >= data["low"])
+        & (data["high"] >= data["open"])
+        & (data["high"] >= data["close"])
+        & (data["low"] <= data["open"])
+        & (data["low"] <= data["close"])
+    )
 
-    data = data[~data.index.isna()]
-
-    data = data[
-        ~data.index.duplicated(keep="last")
-    ]
-    data = data.sort_index()
+    data = data.loc[valid].copy()
 
     if len(data) < MIN_REQUIRED_CANDLES:
         raise ValueError(
-            f"Need at least {MIN_REQUIRED_CANDLES} candles"
+            f"Need at least {MIN_REQUIRED_CANDLES} "
+            "valid daily candles"
         )
 
     return data
 
 
 # =====================================================
-# INDICATORS
+# TECHNICAL INDICATORS
 # =====================================================
 
 def calculate_indicators(
@@ -133,6 +147,7 @@ def calculate_indicators(
 
     data = df.copy()
 
+    # EMA 20 / EMA 50
     data["ema20"] = data["close"].ewm(
         span=EMA_FAST,
         adjust=False
@@ -143,7 +158,7 @@ def calculate_indicators(
         adjust=False
     ).mean()
 
-    # RSI
+    # RSI 14
     delta = data["close"].diff()
 
     gain = delta.clip(lower=0)
@@ -165,21 +180,24 @@ def calculate_indicators(
 
     data["rsi"] = 100 - (100 / (1 + rs))
 
-    data["rsi"] = data["rsi"].where(
-        avg_loss != 0,
+    data["rsi"] = data["rsi"].mask(
+        avg_loss == 0,
         100
     )
+
     data["rsi"] = data["rsi"].mask(
-        (avg_gain == 0) & (avg_loss == 0), 50
+        (avg_gain == 0) & (avg_loss == 0),
+        50
     )
-    # ATR
+
+    # ATR 14
     previous_close = data["close"].shift(1)
 
     true_range = pd.concat(
         [
             data["high"] - data["low"],
             (data["high"] - previous_close).abs(),
-            (data["low"] - previous_close).abs(),
+            (data["low"] - previous_close).abs()
         ],
         axis=1
     ).max(axis=1)
@@ -190,7 +208,7 @@ def calculate_indicators(
         min_periods=ATR_PERIOD
     ).mean()
 
-    # Volume ratio
+    # Volume confirmation
     data["average_volume"] = (
         data["volume"]
         .shift(1)
@@ -203,7 +221,7 @@ def calculate_indicators(
         / data["average_volume"].replace(0, np.nan)
     )
 
-    # Previous resistance excludes current candle
+    # Previous resistance
     data["previous_resistance"] = (
         data["high"]
         .shift(1)
@@ -213,15 +231,14 @@ def calculate_indicators(
 
     return data
 
+
 # =====================================================
 # WEEKLY TREND CONFIRMATION
 # =====================================================
 
-
 def calculate_weekly_confirmation(
-    df: pd.DataFrame,
+    df: pd.DataFrame
 ) -> bool:
-    """Confirm weekly close above EMA20 using completed weekly candles."""
 
     if df is None or df.empty:
         return False
@@ -233,28 +250,18 @@ def calculate_weekly_confirmation(
         "high": "max",
         "low": "min",
         "close": "last",
-        "volume": "sum",
+        "volume": "sum"
     }).dropna(subset=["close"])
 
     if weekly.empty:
         return False
 
-    latest_date = pd.Timestamp(df.index[-1])
-    now = pd.Timestamp.now(tz=latest_date.tz) if latest_date.tz is not None else pd.Timestamp.now()
+    # Exclude incomplete current week
+    latest_date = df.index[-1].normalize()
 
-    latest_week_end = pd.Timestamp(weekly.index[-1]).normalize()
-    latest_daily_date = latest_date.normalize()
-
-    current_week_completed = (
-        now.date() > latest_week_end.date()
-        or (
-            now.date() == latest_week_end.date()
-            and now.time() >= pd.Timestamp("15:35").time()
-        )
-    )
-
-    if latest_week_end > latest_daily_date and not current_week_completed:
-        weekly = weekly.iloc[:-1]
+    weekly = weekly.loc[
+        weekly.index.normalize() <= latest_date
+    ]
 
     if len(weekly) < 20:
         return False
@@ -262,16 +269,17 @@ def calculate_weekly_confirmation(
     weekly_ema20 = weekly["close"].ewm(
         span=20,
         adjust=False,
-        min_periods=20,
+        min_periods=20
     ).mean().iloc[-1]
 
-    latest_close = float(weekly["close"].iloc[-1])
+    latest_close = weekly["close"].iloc[-1]
 
-    return bool(
-        pd.notna(weekly_ema20)
-        and latest_close > float(weekly_ema20)
-    )
-    
+    if pd.isna(weekly_ema20):
+        return False
+
+    return bool(latest_close > weekly_ema20)
+
+
 # =====================================================
 # DELIVERY ANALYSIS
 # =====================================================
@@ -282,129 +290,74 @@ def analyze_delivery(
 ) -> dict[str, Any]:
 
     symbol = str(symbol).strip().upper()
-
     if not symbol:
-        raise ValueError("Symbol cannot be empty")
+        raise ValueError("Invalid stock symbol")
 
-    data = validate_data(df)
-    data = calculate_indicators(data)
+    data = calculate_indicators(validate_data(df))
 
     latest = data.iloc[-1]
     previous = data.iloc[-2]
 
-    required_values = [
-        latest["close"],
-        latest["ema20"],
-        latest["ema50"],
-        latest["rsi"],
-        latest["atr"],
-        latest["volume_ratio"],
+    required = [
+        latest["close"], latest["ema20"],
+        latest["ema50"], latest["rsi"],
+        latest["atr"], latest["volume_ratio"],
         latest["previous_resistance"],
-        previous["ema50"],
+        previous["ema50"], previous["close"]
     ]
 
-    if any(pd.isna(value) for value in required_values):
-        raise ValueError(
-            "Insufficient valid indicator data"
-        )
+    if any(pd.isna(value) for value in required):
+        raise ValueError("Insufficient indicator data")
 
     close = float(latest["close"])
     ema20 = float(latest["ema20"])
     ema50 = float(latest["ema50"])
-
     rsi = float(latest["rsi"])
     atr = float(latest["atr"])
-
     volume_ratio = float(latest["volume_ratio"])
     resistance = float(latest["previous_resistance"])
 
-    previous_close = float(previous["close"])
-    previous_ema50 = float(previous["ema50"])
-
-    # -------------------------------------------------
-    # SIGNAL CONDITIONS
-    # -------------------------------------------------
-
-    fresh_ema50_cross = (
-        previous_close <= previous_ema50
+    # Signal conditions
+    fresh_cross = (
+        float(previous["close"]) <= float(previous["ema50"])
         and close > ema50
     )
-    # Weekly trend confirmation
-    weekly_trend_confirmed = calculate_weekly_confirmation(data)
-    trend_confirmed = (
-        close > ema20 > ema50
-    )
 
-    rsi_confirmed = (
-        RSI_MIN <= rsi <= RSI_MAX
-    )
-
-    volume_confirmed = (
-        volume_ratio >= MIN_VOLUME_RATIO
-    )
-
-    breakout_confirmed = (
-        close > resistance
-    )
-
-    # -------------------------------------------------
-    # QUALITY SCORE
-    # -------------------------------------------------
+    weekly_confirmed = calculate_weekly_confirmation(data)
+    trend_confirmed = close > ema20 > ema50
+    rsi_confirmed = RSI_MIN <= rsi <= RSI_MAX
+    volume_confirmed = volume_ratio >= MIN_VOLUME_RATIO
+    breakout_confirmed = close > resistance
 
     conditions = {
-        "fresh_ema50_cross": fresh_ema50_cross,
-        "weekly_trend_confirmed": weekly_trend_confirmed,
+        "fresh_ema50_cross": fresh_cross,
+        "weekly_trend_confirmed": weekly_confirmed,
         "trend_confirmed": trend_confirmed,
         "rsi_confirmed": rsi_confirmed,
         "volume_confirmed": volume_confirmed,
-        "breakout_confirmed": breakout_confirmed,
+        "breakout_confirmed": breakout_confirmed
     }
+
     score = sum(conditions.values())
-        # BUY requires fresh EMA50 crossover,
-    # weekly confirmation and minimum 5/6 score
-    if (
-        fresh_ema50_cross
-        and weekly_trend_confirmed
-        and score >= 5
-    ):
+
+    if fresh_cross and weekly_confirmed and score >= MIN_BUY_SCORE:
         signal = "BUY"
-
-    elif score >= 3:
+    elif score >= MIN_WAIT_SCORE:
         signal = "WAIT"
-
     else:
         signal = "NO_TRADE"
 
-    # -------------------------------------------------
-    # RISK LEVELS
-    # -------------------------------------------------
-
-    stop_loss = round(
-        close - (atr * STOP_ATR_MULTIPLIER),
-        2
-    )
-
-    target = round(
-        close + (atr * TARGET_ATR_MULTIPLIER),
-        2
-    )
+    # ATR risk management
+    stop_loss = round(close - atr * STOP_ATR_MULTIPLIER, 2)
+    target = round(close + atr * TARGET_ATR_MULTIPLIER, 2)
 
     risk = close - stop_loss
     reward = target - close
 
-    risk_reward = (
-        round(reward / risk, 2)
-        if risk > 0 else None
-    )
+    risk_reward = round(reward / risk, 2) if risk > 0 else None
 
     if signal != "BUY":
-        stop_loss = None
-        target = None
-        risk_reward = None
-
-    # -------------------------------------------------
-    # RESULT
-    # -------------------------------------------------
+        stop_loss = target = risk_reward = None
 
     return {
         "symbol": symbol,
@@ -424,7 +377,7 @@ def analyze_delivery(
         "risk_reward": risk_reward,
         "candle_date": str(data.index[-1]),
         "data_candle_count": len(data),
-        "status": "ANALYSIS_COMPLETE",
+        "status": "ANALYSIS_COMPLETE"
     }
 
 
@@ -438,92 +391,88 @@ def scan_delivery_market(
 
     results = []
 
-    for symbol, df in market_data.items():
-
+    for symbol, df in (market_data or {}).items():
         try:
-            result = analyze_delivery(
-                symbol=symbol,
-                df=df
-            )
-
-            results.append(result)
-
+            results.append(analyze_delivery(symbol, df))
         except Exception as error:
-
             results.append({
                 "symbol": str(symbol).upper(),
                 "signal": "ERROR",
-                "error": str(error),
+                "error": str(error)
             })
 
     priority = {
         "BUY": 0,
         "WAIT": 1,
         "NO_TRADE": 2,
-        "ERROR": 3,
+        "ERROR": 3
     }
 
-    results.sort(
-        key=lambda item: (
-            priority.get(item.get("signal"), 4),
-            -int(
-                str(item.get("score", "0/5"))
-                .split("/")[0]
-            ) if item.get("score") else 0
-        )
-    )
+    def sort_key(item):
+        score = item.get("score", "0/6")
+        try:
+            numeric_score = int(str(score).split("/")[0])
+        except (ValueError, IndexError):
+            numeric_score = 0
 
-    return results
+        return (
+            priority.get(item.get("signal"), 4),
+            -numeric_score
+        )
+
+    return sorted(results, key=sort_key)
+
+
 # =====================================================
-# APP INTEGRATION — DELIVERY MARKET SCAN
+# DASHBOARD INTEGRATION
 # =====================================================
 
 def scan_market(
     selected_sectors: list[str],
-    force_refresh: bool = False,
+    force_refresh: bool = False
 ) -> tuple[
     list[dict[str, Any]],
     list[tuple[str, str]],
     list[dict[str, Any]]
 ]:
 
-    selected = list(selected_sectors or [])
-
     symbols_by_sector = {
         symbol: sector
-        for sector in selected
+        for sector in (selected_sectors or [])
         for symbol in SECTORS.get(sector, [])
     }
 
     if not symbols_by_sector:
-        return [], [
-            ("Universe", "No valid sectors or symbols selected")
-        ], []
+        return [], [("Universe", "No valid sectors selected")], []
 
     market_data = {}
     skipped = []
 
     for symbol, sector in symbols_by_sector.items():
+        try:
+            result = market_data_engine.get_market_data(
+                symbol=symbol,
+                timeframe="1d",
+                force_refresh=force_refresh
+            )
 
-        result = market_data_engine.get_market_data(
-            symbol=symbol,
-            timeframe="1d",
-            force_refresh=force_refresh,
-        )
+            if (
+                not result.success
+                or not result.is_fresh
+                or result.data is None
+                or result.data.empty
+            ):
+                skipped.append((
+                    symbol,
+                    getattr(result, "message", None)
+                    or "Fresh daily data unavailable"
+                ))
+                continue
 
-        if (
-            not result.success
-            or not result.is_fresh
-            or result.data is None
-            or result.data.empty
-        ):
-            skipped.append((
-                symbol,
-                result.message or "Fresh daily data unavailable"
-            ))
-            continue
+            market_data[symbol] = result.data
 
-        market_data[symbol] = result.data
+        except Exception as error:
+            skipped.append((symbol, str(error)))
 
     scanned = scan_delivery_market(market_data)
 
@@ -531,39 +480,32 @@ def scan_market(
     picks = []
 
     for row in scanned:
-
         row["sector"] = symbols_by_sector.get(
-            row.get("symbol", ""),
-            "Unknown"
+            row.get("symbol", ""), "Unknown"
         )
 
-        if row.get("signal") == "ERROR":
+        if row["signal"] == "ERROR":
             skipped.append((
-                row.get("symbol", "UNKNOWN"),
+                row["symbol"],
                 row.get("error", "Analysis failed")
             ))
             continue
 
         rows.append(row)
 
-        if row.get("signal") == "BUY":
+        if row["signal"] == "BUY":
             picks.append(row)
 
     return picks, skipped, rows
-    
-
-
-
 
 
 # =====================================================
-# SELF TEST
+# ENGINE INFORMATION
 # =====================================================
-
 
 if __name__ == "__main__":
-
-    print("Swift Trade Delivery Engine")
-    print("Import this module and pass daily OHLCV data.")
-    print("Live market data is not fetched by this file.")
-  
+    print(f"{ENGINE_NAME} | Version {ENGINE_VERSION}")
+    print("Timeframe: Daily (1D)")
+    print("Market data: External market_data engine")
+    print("Status: Ready for integration")
+    
