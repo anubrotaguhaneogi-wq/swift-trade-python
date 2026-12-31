@@ -605,7 +605,7 @@ def analyze_entry(
         ),
     }
 
-     confirmed = bool(
+confirmed = bool(
             checks["holds_breakout"]
             and (
                 checks["above_ema9"]
