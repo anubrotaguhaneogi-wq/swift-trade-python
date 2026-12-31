@@ -432,52 +432,41 @@ if scanner == "Intraday":
                 ltp = row.get("LTP", "N/A")
 
                 st.markdown(
-                    f"""
-                    <div style="
-                        background:{bg};
-                        border:1px solid {color};
-                        border-radius:8px;
-                        padding:13px;
-                        margin-bottom:9px;
-                    ">
-                        <div style="
-                            display:flex;
-                            justify-content:space-between;
-                            font-weight:800;
-                            font-size:17px;
-                            color:#FFFFFF;
-                        ">
-                            <span>{index:02d}. {stock}</span>
-                            <span style="color:{color}">
-                                {status}
-                            </span>
-                        </div>
-
-                        <div style="
-                            display:flex;
-                            justify-content:space-between;
-                            margin-top:10px;
-                            font-size:12px;
-                            color:#C5CDCA;
-                        ">
-                            <span>
-                                Score {score}
-                                | Volume {volume}x
-                                | RSI {rsi}
-                            </span>
-
-                            <strong style="
-                                color:#FFFFFF;
-                                font-size:15px;
-                            ">
-                                ₹{ltp}
-                            </strong>
-                        </div>
-                    </div>
-                    """,
+                    f"""<div style="
+background:{bg};
+border:1px solid {color};
+border-radius:8px;
+padding:13px;
+margin-bottom:9px;
+">
+<div style="
+display:flex;
+justify-content:space-between;
+font-weight:800;
+font-size:17px;
+color:#FFFFFF;
+">
+<span>{index:02d}. {stock}</span>
+<span style="color:{color}">{status}</span>
+</div>
+<div style="
+display:flex;
+justify-content:space-between;
+align-items:center;
+margin-top:10px;
+font-size:12px;
+color:#C5CDCA;
+">
+<span>Score {score} | Volume {volume}x | RSI {rsi}</span>
+<strong style="color:#FFFFFF;font-size:15px;">
+₹{ltp}
+</strong>
+</div>
+</div>""",
                     unsafe_allow_html=True,
                 )
-
+                
+                
         # ----------------------------------------------------
         # INTRADAY RESULTS TABLE
         # ----------------------------------------------------
