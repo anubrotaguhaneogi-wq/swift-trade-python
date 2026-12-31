@@ -30,131 +30,134 @@ st.set_page_config(
 st.markdown("""
 <style>
 
+/* SWIFT TRADE PREMIUM TERMINAL */
+
 :root {
-    --bg: #050607;
-    --panel: #101315;
-    --panel2: #171B1E;
-    --border: #30383B;
-    --text: #F2F5F4;
-    --muted: #929C9A;
-    --green: #00E676;
-    --red: #FF4545;
-    --gold: #D4AF37;
+    --bg: #080B10;
+    --panel: #101720;
+    --panel-2: #151F29;
+    --panel-3: #1A2630;
+    --border: #293744;
+    --gold: #D6B45C;
+    --gold-light: #F2D68B;
+    --green: #00D68F;
+    --green-dark: #073A2B;
+    --red: #FF5968;
+    --yellow: #F2BE55;
+    --text: #E8EEF3;
+    --muted: #91A0AD;
 }
 
+/* MAIN APPLICATION */
+
 .stApp {
-    background: var(--bg);
+    background:
+        radial-gradient(
+            ellipse at top center,
+            #17251F 0%,
+            #0B1117 42%,
+            #080B10 100%
+        );
     color: var(--text);
+}
+
+[data-testid="stHeader"] {
+    background: rgba(8, 11, 16, 0.92);
 }
 
 .block-container {
-    max-width: 1800px;
-    padding: 1rem 1rem 2rem 1rem;
+    max-width: 1750px;
+    padding: 1.4rem 1.5rem 2rem 1.5rem;
+}
+
+/* TYPOGRAPHY */
+
+html, body, [class*="css"] {
+    font-family: "Inter", "Segoe UI", sans-serif;
 }
 
 h1, h2, h3 {
-    color: var(--text) !important;
+    color: var(--gold-light) !important;
     font-weight: 800 !important;
 }
 
-p, label, span {
+p, label {
     color: var(--text);
 }
-
-header[data-testid="stHeader"] {
-    background: var(--bg);
-}
-
-#MainMenu {
-    visibility: hidden;
-}
-
-footer {
-    visibility: hidden;
-}
-
-.stButton > button {
-    background: var(--panel2);
-    color: var(--green);
-    border: 1px solid var(--green);
-    border-radius: 6px;
-    min-height: 40px;
-    font-weight: 800;
-    transition: 0.2s;
-}
-
-.stButton > button:hover {
-    background: var(--green);
-    color: #000000;
-    border-color: var(--green);
-}
-
-div[data-baseweb="select"] > div {
-    background: var(--panel);
-    border: 1px solid var(--border);
-}
-
-[data-testid="stMetric"] {
-    background: var(--panel);
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    padding: 12px;
-}
-
-[data-testid="stDataFrame"] {
-    border: 1px solid var(--border);
-    border-radius: 8px;
-}
-
-[data-testid="stExpander"] {
-    background: var(--panel);
-    border: 1px solid var(--border);
-    border-radius: 8px;
-}
-
-[data-testid="stCaptionContainer"] {
-    color: var(--muted);
-}
-
-hr {
-    border-color: var(--border);
-}
+   /* PREMIUM HEADER */
 
 .swift-header {
-    background: #0D1113;
-    border: 1px solid var(--border);
-    border-left: 4px solid var(--green);
-    border-radius: 8px;
-    padding: 18px;
-    margin-bottom: 18px;
+    background: linear-gradient(
+        115deg,
+        #101C1C 0%,
+        #152820 52%,
+        #211B10 100%
+    );
+    border: 1px solid #796638;
+    border-left: 5px solid var(--gold);
+    border-radius: 14px;
+    padding: 25px 28px;
+    margin-bottom: 22px;
+    box-shadow: 0 12px 32px rgba(0,0,0,0.35);
 }
 
+/* BRAND TITLE */
+
 .swift-title {
-    color: var(--green);
-    font-size: 30px;
-    font-weight: 900;
-    letter-spacing: 2px;
+    color: var(--gold-light);
+    font-size: 34px;
+    font-weight: 950;
+    letter-spacing: 3px;
+    line-height: 1.2;
 }
 
 .swift-subtitle {
-    color: var(--muted);
+    color: #A9B9B1;
     font-size: 11px;
-    letter-spacing: 1px;
-    margin-top: 5px;
-}
+    font-weight: 700;
+    letter-spacing: 1.8px;
+    margin-top: 7px;
+} 
 
-.section-label {
-    color: var(--muted);
-    font-size: 11px;
-    font-weight: 800;
-    letter-spacing: 1.5px;
-}
+/* PREMIUM BUTTONS */
 
-.signal-buy {
-    color: var(--green);
+.stButton > button {
+    background: linear-gradient(135deg, #E5C777, #B18B3D);
+    color: #10150F !important;
+    border: 1px solid #E5C777;
+    border-radius: 9px;
+    min-height: 43px;
     font-weight: 900;
+    font-size: 13px;
+    letter-spacing: 0.5px;
+    transition: all 0.2s ease;
 }
 
+.stButton > button:hover {
+    background: #F5DEA0;
+    color: #080B10 !important;
+    border-color: #F5DEA0;
+    transform: translateY(-1px);
+}
+
+.stButton > button[kind="primary"] {
+    background: linear-gradient(135deg, #00D68F, #07885F);
+    color: #04130E !important;
+    border: 1px solid #00D68F;
+}
+
+div[role="radiogroup"] {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 11px;
+    padding: 11px 14px;
+    gap: 13px;
+}
+
+div[role="radiogroup"] label {
+    color: var(--text);
+    font-weight: 700;
+}
 .signal-sell {
     color: var(--red);
     font-weight: 900;
