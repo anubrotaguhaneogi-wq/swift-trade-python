@@ -529,9 +529,11 @@ def analyze_setup(
         and previous["MACD"] <= previous["MACD_SIGNAL"]
     )
 
-    confirmed = bool(
-        breakout and score >= 4
-    )
+        confirmed = bool(
+        breakout
+        and score >= 4
+        and conditions["macd"]
+        )
 
     return {
 
