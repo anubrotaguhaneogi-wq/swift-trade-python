@@ -11,12 +11,12 @@ import commodity_engine
 
 
 # ============================================================
-# SWIFT TRADE | DYNAMIC CLASSIC DASHBOARD
-# VERSION: 3.0.0
+# SWIFT TRADE | MINIMALIST DARK DASHBOARD
+# VERSION: 4.0.0
 # ============================================================
 
 st.set_page_config(
-    page_title="Swift Trade | Classic Dashboard",
+    page_title="SWIFT TRADE | Smart Scanner",
     page_icon="📈",
     layout="wide",
     initial_sidebar_state="collapsed",
@@ -24,109 +24,145 @@ st.set_page_config(
 
 
 # ============================================================
-# THEME CONFIGURATION
+# THEME | DARK HIGH CONTRAST
 # ============================================================
 
 st.markdown("""
 <style>
 
+:root {
+    --bg: #050607;
+    --panel: #101315;
+    --panel2: #171B1E;
+    --border: #30383B;
+    --text: #F2F5F4;
+    --muted: #929C9A;
+    --green: #00E676;
+    --red: #FF4545;
+    --gold: #D4AF37;
+}
+
 .stApp {
-    background: #050807;
-    color: #E8EEE9;
+    background: var(--bg);
+    color: var(--text);
 }
 
 .block-container {
     max-width: 1800px;
-    padding: 0.7rem 0.55rem 1rem 0.55rem;
+    padding: 1rem 1rem 2rem 1rem;
 }
 
 h1, h2, h3 {
-    color: #D4AF37 !important;
+    color: var(--text) !important;
+    font-weight: 800 !important;
 }
 
-p, label {
-    color: #D8DED9;
+p, label, span {
+    color: var(--text);
 }
 
-/* GOLDEN HEADER */
-
-.swift-header {
-    background: linear-gradient(90deg, #10150F, #201A08);
-    border: 1px solid #A98927;
-    border-radius: 8px;
-    padding: 12px;
-    margin-bottom: 12px;
+header[data-testid="stHeader"] {
+    background: var(--bg);
 }
 
-.swift-title {
-    color: #D4AF37;
-    font-size: 25px;
-    font-weight: 900;
-    letter-spacing: 1px;
+#MainMenu {
+    visibility: hidden;
 }
 
-.swift-subtitle {
-    color: #AEB8AE;
-    font-size: 11px;
+footer {
+    visibility: hidden;
 }
-
-/* COMPACT CONTROLS */
 
 .stButton > button {
-    background: #171B12;
-    color: #D4AF37;
-    border: 1px solid #A98927;
-    border-radius: 5px;
-    min-height: 36px;
-    font-size: 13px;
+    background: var(--panel2);
+    color: var(--green);
+    border: 1px solid var(--green);
+    border-radius: 6px;
+    min-height: 40px;
     font-weight: 800;
+    transition: 0.2s;
 }
 
 .stButton > button:hover {
-    background: #24351E;
-    color: #00E676;
-    border-color: #00E676;
+    background: var(--green);
+    color: #000000;
+    border-color: var(--green);
 }
 
 div[data-baseweb="select"] > div {
-    background: #101612;
-    border-color: #8D762D;
+    background: var(--panel);
+    border: 1px solid var(--border);
 }
 
 [data-testid="stMetric"] {
-    background: #101612;
-    border: 1px solid #8D762D;
-    border-radius: 6px;
-    padding: 7px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 12px;
 }
-
-/* TABLE WRAPPER */
 
 [data-testid="stDataFrame"] {
-    border: 1px solid #806B27;
-    border-radius: 5px;
-    background: #050807;
+    border: 1px solid var(--border);
+    border-radius: 8px;
 }
-
-/* EXPANDERS */
 
 [data-testid="stExpander"] {
-    border: 1px solid #806B27;
-    border-radius: 5px;
-    background: #0C110E;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 8px;
 }
-
-/* CAPTIONS */
 
 [data-testid="stCaptionContainer"] {
-    color: #AEB8AE;
-    font-size: 11px;
+    color: var(--muted);
 }
 
-/* DIVIDER */
-
 hr {
-    border-color: #65531E;
+    border-color: var(--border);
+}
+
+.swift-header {
+    background: #0D1113;
+    border: 1px solid var(--border);
+    border-left: 4px solid var(--green);
+    border-radius: 8px;
+    padding: 18px;
+    margin-bottom: 18px;
+}
+
+.swift-title {
+    color: var(--green);
+    font-size: 30px;
+    font-weight: 900;
+    letter-spacing: 2px;
+}
+
+.swift-subtitle {
+    color: var(--muted);
+    font-size: 11px;
+    letter-spacing: 1px;
+    margin-top: 5px;
+}
+
+.section-label {
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 1.5px;
+}
+
+.signal-buy {
+    color: var(--green);
+    font-weight: 900;
+}
+
+.signal-sell {
+    color: var(--red);
+    font-weight: 900;
+}
+
+.signal-wait {
+    color: var(--gold);
+    font-weight: 900;
 }
 
 </style>
@@ -134,15 +170,20 @@ hr {
 
 
 # ============================================================
-# HEADER
+# DASHBOARD HEADER
 # ============================================================
 
 st.markdown("""
 <div class="swift-header">
     <div class="swift-title">SWIFT TRADE</div>
     <div class="swift-subtitle">
-        DYNAMIC CLASSIC MARKET SCANNER
-        | INTRADAY • DELIVERY • COMMODITY
+        SMART MARKET SCANNER
+        &nbsp; | &nbsp;
+        INTRADAY
+        &nbsp; | &nbsp;
+        DELIVERY
+        &nbsp; | &nbsp;
+        COMMODITY
     </div>
 </div>
 """, unsafe_allow_html=True)
@@ -164,8 +205,33 @@ for key, value in DEFAULT_STATES.items():
 
 
 # ============================================================
-# UNIVERSAL COMPACT TABLE ENGINE
+# COMMON HELPER FUNCTIONS
 # ============================================================
+
+def safe_number(value, default=0.0):
+    try:
+        number = float(value)
+
+        if pd.notna(number):
+            return number
+
+        return default
+
+    except (TypeError, ValueError):
+        return default
+
+
+def show_scan_time(timestamp):
+
+    if timestamp:
+        st.caption(
+            "LAST SCAN: "
+            + time.strftime(
+                "%d-%m-%Y %H:%M:%S",
+                time.localtime(timestamp),
+            )
+        )
+
 
 def render_compact_table(
     rows,
@@ -190,7 +256,6 @@ def render_compact_table(
         st.info("No displayable data.")
         return
 
-    # Preferred columns first; retain all remaining fields.
     preferred_columns = preferred_columns or []
 
     first = [
@@ -205,105 +270,15 @@ def render_compact_table(
 
     df = df[first + remaining]
 
-    # Dynamic signal highlighting.
-    signal_columns = [
-        col for col in df.columns
-        if col.lower() in (
-            "status", "signal", "direction"
-        )
-    ]
-
-    def color_signal(value):
-        value = str(value).upper()
-
-        if value == "BUY" or value == "LONG":
-            return (
-                "background-color: #07351F;"
-                "color: #00E676;"
-                "font-weight: bold;"
-            )
-
-        if value in ("SELL", "SHORT", "AVOID"):
-            return (
-                "background-color: #3A1014;"
-                "color: #FF4545;"
-                "font-weight: bold;"
-            )
-
-        if value in (
-            "WAIT", "TRIGGER", "NONE"
-        ):
-            return (
-                "background-color: #332900;"
-                "color: #D4AF37;"
-                "font-weight: bold;"
-            )
-
-        if value in (
-            "BLOCKED", "DATA BLOCKED"
-        ):
-            return (
-                "background-color: #282020;"
-                "color: #FF7777;"
-                "font-weight: bold;"
-            )
-
-        return ""
-
-    styled = (
-        df.style
-        .set_properties(**{
-            "background-color": "#080D0A",
-            "color": "#E8EEE9",
-            "font-size": "11px",
-            "white-space": "nowrap",
-            "padding": "3px 5px",
-            "border-bottom": "1px solid #26352C",
-        })
-        .set_table_styles([
-            {
-                "selector": "th",
-                "props": [
-                    ("background-color", "#211B08"),
-                    ("color", "#D4AF37"),
-                    ("font-size", "11px"),
-                    ("font-weight", "bold"),
-                    ("white-space", "nowrap"),
-                    ("padding", "5px"),
-                    ("border-bottom", "2px solid #A98927"),
-                ],
-            },
-            {
-                "selector": "td",
-                "props": [
-                    ("white-space", "nowrap"),
-                    ("padding", "3px 5px"),
-                ],
-            },
-        ])
-    )
-
-    if signal_columns:
-        styled = styled.map(
-            color_signal,
-            subset=signal_columns,
-        )
-
-    table_height = min(
-        480,
-        42 + len(df) * 30,
-    )
-
     st.dataframe(
-        styled,
+        df,
         use_container_width=True,
         hide_index=True,
-        height=table_height,
+        height=min(480, 42 + len(df) * 35),
     )
 
-    # CSV EXPORT
     st.download_button(
-        label="⬇ DOWNLOAD CSV",
+        label="DOWNLOAD CSV",
         data=df.to_csv(index=False).encode("utf-8-sig"),
         file_name=f"swift_trade_{key}.csv",
         mime="text/csv",
@@ -312,8 +287,18 @@ def render_compact_table(
 
 
 # ============================================================
+# END OF PART 1
+# NEXT: PART 2
+# ============================================================
+
+# ============================================================
 # SCANNER SELECTION
 # ============================================================
+
+st.markdown(
+    '<div class="section-label">MARKET SCANNER CONTROL</div>',
+    unsafe_allow_html=True,
+)
 
 scanner = st.radio(
     "SELECT SCANNER",
@@ -325,27 +310,12 @@ scanner = st.radio(
 force_refresh = st.checkbox(
     "Force Refresh",
     value=False,
-    help="Request fresh data instead of using available cached data.",
+    help="Request fresh market data.",
 )
 
 st.divider()
 
 
-# ============================================================
-# COMMON SCAN STATUS
-# ============================================================
-
-def show_scan_time(timestamp):
-
-    if timestamp:
-        st.caption(
-            "Last scan: "
-            + time.strftime(
-                "%d-%m-%Y %H:%M:%S",
-                time.localtime(timestamp),
-            )
-        )
-        
 # ============================================================
 # COMMODITY ENGINE COMPATIBILITY
 # ============================================================
@@ -366,7 +336,8 @@ if not hasattr(commodity_engine, "COMMODITIES"):
 
 if scanner == "Intraday":
 
-    st.subheader("INTRADAY | 1H • 15M • 5M")
+    st.subheader("INTRADAY SCANNER")
+    st.caption("1H TREND  |  15M SETUP  |  5M ENTRY")
 
     sectors = list(intraday_engine.SECTORS.keys())
 
@@ -407,24 +378,19 @@ if scanner == "Intraday":
                 st.success("Intraday scan completed.")
 
             except Exception as exc:
-                st.error(f"Intraday scan failed: {exc}")
+                st.error(
+                    f"Intraday scan failed: {exc}"
+                )
 
     result = st.session_state["intraday_result"]
 
     if result is not None:
 
-        # =====================================================
-        # TOP 3 STOCK PICKS | DYNAMIC SUMMARY
-        # =====================================================
-
         scan_rows = result.get("rows", [])
 
-        def safe_number(value):
-            try:
-                number = float(value)
-                return number if pd.notna(number) else 0.0
-            except (TypeError, ValueError):
-                return 0.0
+        # ----------------------------------------------------
+        # TOP 3 STOCK PICKS
+        # ----------------------------------------------------
 
         eligible = [
             row for row in scan_rows
@@ -448,14 +414,16 @@ if scanner == "Intraday":
 
             for index, row in enumerate(top_picks, 1):
 
-                status = str(row.get("Status", "")).upper()
+                status = str(
+                    row.get("Status", "WAIT")
+                ).upper()
 
                 if status == "BUY":
-                    color = "#00C853"
+                    color = "#00E676"
                     bg = "#092719"
                 else:
-                    color = "#E6B800"
-                    bg = "#302800"
+                    color = "#D4AF37"
+                    bg = "#29230B"
 
                 stock = str(row.get("Stock", "N/A"))
                 score = row.get("Score", "N/A")
@@ -468,38 +436,39 @@ if scanner == "Intraday":
                     <div style="
                         background:{bg};
                         border:1px solid {color};
-                        border-radius:10px;
-                        padding:12px;
+                        border-radius:8px;
+                        padding:13px;
                         margin-bottom:9px;
-                        color:#F2F2F2;
                     ">
                         <div style="
                             display:flex;
                             justify-content:space-between;
-                            font-weight:700;
+                            font-weight:800;
                             font-size:17px;
+                            color:#FFFFFF;
                         ">
                             <span>{index:02d}. {stock}</span>
                             <span style="color:{color}">
                                 {status}
                             </span>
                         </div>
+
                         <div style="
                             display:flex;
                             justify-content:space-between;
-                            align-items:center;
-                            gap:8px;
                             margin-top:10px;
-                            font-size:13px;
-                            color:#BFC5C0;
+                            font-size:12px;
+                            color:#C5CDCA;
                         ">
                             <span>
-                                Score {score} · Volume {volume}x · RSI {rsi}
+                                Score {score}
+                                | Volume {volume}x
+                                | RSI {rsi}
                             </span>
+
                             <strong style="
-                                color:white;
+                                color:#FFFFFF;
                                 font-size:15px;
-                                white-space:nowrap;
                             ">
                                 ₹{ltp}
                             </strong>
@@ -508,7 +477,11 @@ if scanner == "Intraday":
                     """,
                     unsafe_allow_html=True,
                 )
-                
+
+        # ----------------------------------------------------
+        # INTRADAY RESULTS TABLE
+        # ----------------------------------------------------
+
         st.subheader("INTRADAY RESULTS")
 
         render_compact_table(
@@ -553,12 +526,18 @@ if scanner == "Intraday":
 
 
 # ============================================================
+# END OF PART 2
+# NEXT: PART 3
+# ============================================================
+
+# ============================================================
 # DELIVERY SCANNER
 # ============================================================
 
 elif scanner == "Delivery":
 
-    st.subheader("DELIVERY | DAILY • WEEKLY")
+    st.subheader("DELIVERY SCANNER")
+    st.caption("DAILY TREND  |  WEEKLY CONFIRMATION")
 
     sectors = list(delivery_engine.SECTORS.keys())
 
@@ -602,7 +581,9 @@ elif scanner == "Delivery":
                 st.success("Delivery scan completed.")
 
             except Exception as exc:
-                st.error(f"Delivery scan failed: {exc}")
+                st.error(
+                    f"Delivery scan failed: {exc}"
+                )
 
     result = st.session_state["delivery_result"]
 
@@ -638,10 +619,7 @@ elif scanner == "Delivery":
             ):
 
                 st.dataframe(
-                    pd.DataFrame(
-                        skipped,
-                        columns=["Symbol", "Reason"],
-                    ),
+                    pd.DataFrame(skipped),
                     use_container_width=True,
                     hide_index=True,
                 )
@@ -653,7 +631,11 @@ elif scanner == "Delivery":
 
 else:
 
-    st.subheader("COMMODITY | GLOBAL FUTURES")
+    st.subheader("COMMODITY SCANNER")
+
+    st.caption(
+        "GLOBAL FUTURES REFERENCE DATA"
+    )
 
     st.warning(
         "Yahoo global futures reference data. "
@@ -681,11 +663,15 @@ else:
     if run_clicked:
 
         if not picked:
-            st.warning("Select at least one commodity.")
+            st.warning(
+                "Select at least one commodity."
+            )
 
         else:
             try:
-                with st.spinner("Scanning commodity markets..."):
+                with st.spinner(
+                    "Scanning commodity markets..."
+                ):
 
                     rows, errors = (
                         commodity_engine.scan_commodities(
@@ -699,10 +685,14 @@ else:
                     "at": time.time(),
                 }
 
-                st.success("Commodity scan completed.")
+                st.success(
+                    "Commodity scan completed."
+                )
 
             except Exception as exc:
-                st.error(f"Commodity scan failed: {exc}")
+                st.error(
+                    f"Commodity scan failed: {exc}"
+                )
 
     result = st.session_state["commodity_result"]
 
@@ -786,8 +776,22 @@ else:
 
 st.divider()
 
-st.caption(
-    "SWIFT TRADE | DYNAMIC CLASSIC DASHBOARD | "
-    "Yahoo Finance Research Data | "
-    "Verify market data with your broker before trading."
-)
+st.markdown("""
+<div style="
+    text-align:center;
+    padding:12px;
+    color:#929C9A;
+    font-size:11px;
+    letter-spacing:1px;
+">
+    SWIFT TRADE | SMART MARKET SCANNER
+    <br>
+    MARKET DATA MUST BE VERIFIED BEFORE TRADING
+    <br>
+    VERSION 4.0.0
+</div>
+""", unsafe_allow_html=True)
+
+# ============================================================
+# END OF SWIFT TRADE DASHBOARD
+# ============================================================
