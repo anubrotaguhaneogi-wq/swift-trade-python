@@ -69,5 +69,5 @@ def run_scan(active_sectors: List[str], force: bool = False) -> Tuple[list, list
     rows = selected_rows
 
     return rows, skipped
-    return rows, skipped
+    
     
