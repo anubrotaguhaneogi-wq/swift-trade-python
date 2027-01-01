@@ -411,20 +411,30 @@ if scanner == "Intraday":
         # TOP 3 STOCK PICKS
         # ----------------------------------------------------
 
-        eligible = [
-            row for row in scan_rows
-            if str(row.get("Status", "")).upper()
-            in ("BUY", "WAIT")
-        ]
-
-        top_picks = sorted(
-            eligible,
-                    # USE ENGINE FINAL TOP 3 RANKING
-        # Do not calculate ranking again in dashboard.
-
+                # USE ENGINE FINAL TOP 3 RANKING
+        scan_rows = result.get("rows", [])
         top_picks = scan_rows[:3]
+
+        if top_picks:
+            st.markdown("### TOP 3 STOCK PICKS")
+
+            for index, row in enumerate(top_picks, 1):
+
+                status = str(
+                    row.get("Status", "WAIT")
+                ).upper()
+
+                if status == "BUY":
+                    color = "#00E676"
+                    bg = "#092719"
+
+                elif status == "NEAR":
+                    color = "#29B6F6"
+                    bg = "#102638"
+
+                else:
                     color = "#D4AF37"
-                    bg = "#29230B"
+                    bg = "#302800"
 
                 stock = str(row.get("Stock", "N/A"))
                 score = row.get("Score", "N/A")
