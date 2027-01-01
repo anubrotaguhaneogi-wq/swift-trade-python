@@ -42,15 +42,32 @@ def run_scan(active_sectors: List[str], force: bool = False) -> Tuple[list, list
             rows.append(row)
         except Exception as exc:
             skipped.append((symbol, f"Analysis error: {type(exc).__name__}: {exc}"))
-    order = {"BUY":0, "TRIGGER":1, "WAIT":2, "LATE":3, "AVOID":4}
-    rows.sort(key=lambda r: (order.get(r["Status"],9), -r.get("_score",0)))
-    # Limit the number of BUY labels, never fabricate or promote signals.
-    count = 0
-    for row in rows:
-        if row["Status"] == "BUY":
-            count += 1
-            if count > engine.MAX_SIGNALS:
-                row["Status"] = "TRIGGER"
-                row["Note"] = "BUY shortlist cap reached; monitor only"
+    # FINAL TOP 3 STOCK RANKING
+    # Select the best candidate for each status.
+
+    selected_rows = []
+
+    for status in ("BUY", "NEAR", "WAIT"):
+
+        candidates = [
+            row for row in rows
+            if row.get("Status") == status
+        ]
+
+        if candidates:
+            best_stock = max(
+                candidates,
+                key=lambda r: r.get("_score", 0)
+            )
+
+            selected_rows.append(best_stock)
+
+    # Assign ranking positions.
+    for rank, row in enumerate(selected_rows, start=1):
+        row["Rank"] = rank
+
+    rows = selected_rows
+
+    return rows, skipped
     return rows, skipped
     
