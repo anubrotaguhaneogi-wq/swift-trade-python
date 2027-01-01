@@ -752,7 +752,7 @@ def build_signal(
 
     elif not entry["confirmed"]:
 
-        status = "TRIGGER"
+        status = "NEAR"
 
         note = "15M breakout found; waiting for 5M confirmation"
 
