@@ -381,9 +381,7 @@ def calculate_indicators(
         min_periods=ATR_PERIOD,
     ).mean()
 
-    # VOLUME RATIO
-
-    # VOLUME RATIO
+   
     # SAME TIME-OF-DAY VOLUME COMPARISON
 
     volume_by_time = df["Volume"].groupby(
@@ -397,6 +395,15 @@ def calculate_indicators(
             min_periods=MIN_VOLUME_SAMPLES,
         ).mean()
     )
+
+    # CALCULATE VOLUME RATIO
+    df["VOLUME_RATIO"] = (
+        df["Volume"]
+        / df["VOLUME_AVG"].replace(0, np.nan)
+    )
+
+    # RETURN CALCULATED INDICATORS
+    return df
     
 # 1H TREND ANALYSIS
 # ---------------------------------------------------------------------------
