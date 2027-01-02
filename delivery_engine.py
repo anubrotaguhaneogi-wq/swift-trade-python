@@ -65,9 +65,10 @@ def validate_data(df: pd.DataFrame) -> pd.DataFrame:
     if not isinstance(data.index, pd.DatetimeIndex):
         raise TypeError("Market data index must be DatetimeIndex")
 
-    data = data[\~data.index.isna()]
+    data = data[~data.index.isna()]
     data = data.sort_index()
-    data = data[\~data.index.duplicated(keep="last")]
+    data = data[~data.index.duplicated(keep="last")]
+    
 
     for col in required:
         data[col] = pd.to_numeric(data[col], errors="coerce")
