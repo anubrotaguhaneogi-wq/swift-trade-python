@@ -589,7 +589,7 @@ elif scanner == "Delivery":
 
     result = st.session_state["delivery_result"]
 
-            if result is not None:
+    if result is not None:
 
             all_rows = result.get("rows", [])
             top_delivery = all_rows[:10]
