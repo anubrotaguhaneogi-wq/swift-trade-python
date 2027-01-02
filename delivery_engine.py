@@ -280,17 +280,24 @@ def analyze_delivery(symbol: str, df: pd.DataFrame) -> dict[str, Any]:
 
     # ----- Signal Decision -----
     # BUY: core 3 conditions must be true + total score high enough
-    if (
+        if (
         fresh_cross
         and weekly_confirmed
         and trend_confirmed
         and score >= MIN_BUY_SCORE
     ):
         signal = "BUY"
+    elif (
+        score >= 4
+        and (trend_confirmed or weekly_confirmed)
+        and rsi >= RSI_MIN
+    ):
+        signal = "NEAR BUY"
     elif score >= MIN_WAIT_SCORE:
         signal = "WAIT"
     else:
         signal = "NO_TRADE"
+        
 
     # ----- Risk Management (only for BUY) -----
     stop_loss = target = risk_reward = None
@@ -335,7 +342,7 @@ def scan_delivery_market(
     for symbol, df in (market_data or {}).items():
         try:
             results.append(analyze_delivery(symbol, df))
-        except Exception as error:
+                except Exception as error:
             results.append(
                 {
                     "symbol": str(symbol).upper(),
@@ -344,10 +351,32 @@ def scan_delivery_market(
                 }
             )
 
-    priority = {"BUY": 0, "WAIT": 1, "NO_TRADE": 2, "ERROR": 3}
+    priority = {
+        "BUY": 0,
+        "NEAR BUY": 1,
+        "WAIT": 2,
+        "NO_TRADE": 3,
+        "ERROR": 4,
+    }
+    
 
     def sort_key(item):
         score_str = item.get("score", "0/6")
+        try:
+            numeric_score = int(str(score_str).split("/")[0])
+        except (ValueError, IndexError):
+            numeric_score = 0
+        vol_ratio = float(item.get("volume_ratio") or 0.0)
+        rsi_val = float(item.get("rsi") or 0.0)
+        return (
+            priority.get(item.get("signal"), 5),
+            -numeric_score,
+            -vol_ratio,
+            -rsi_val,
+        )
+
+    return sorted(results, key=sort_key)
+    
         try:
             numeric_score = int(str(score_str).split("/")[0])
         except (ValueError, IndexError):
