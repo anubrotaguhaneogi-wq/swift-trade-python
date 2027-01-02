@@ -589,41 +589,87 @@ elif scanner == "Delivery":
 
     result = st.session_state["delivery_result"]
 
-    if result is not None:
+            if result is not None:
 
-        st.subheader("DELIVERY RESULTS")
+            all_rows = result.get("rows", [])
+            top_delivery = all_rows[:10]
+            top_3_delivery = top_delivery[:3]
 
-        render_compact_table(
-            result.get("rows", []),
-            [
-                "symbol",
-                "signal",
-                "score",
-                "volume_ratio",
-                "price",
-                "entry",
-                "stop_loss",
-                "target",
-                "risk_reward",
-                "rsi",
-            ],
-            "delivery",
-        )
+            if top_3_delivery:
+                st.markdown("### TOP 3 DELIVERY PICKS")
 
-        show_scan_time(result.get("at"))
+                for index, row in enumerate(top_3_delivery, 1):
+                    sig = str(row.get("signal", "WAIT")).upper()
+                    if sig == "BUY":
+                        color, bg = "#00E676", "#092719"
+                    elif sig == "NEAR BUY":
+                        color, bg = "#29B6F6", "#102638"
+                    else:
+                        color, bg = "#D4AF37", "#302800"
 
-        skipped = result.get("skipped", [])
+                    sym = str(row.get("symbol", "N/A"))
+                    score = row.get("score", "N/A")
+                    vol_ratio = row.get("volume_ratio", "N/A")
+                    price = row.get("price", "N/A")
 
-        if skipped:
+                    st.markdown(
+                        f"""<div style="
+background:{bg};
+border:1px solid {color};
+border-radius:8px;
+padding:13px;
+margin-bottom:9px;
+">
+<div style="display:flex;justify-content:space-between;font-weight:800;font-size:17px;color:#FFFFFF;">
+<span>{index:02d}. {sym}</span>
+<span style="color:{color}">{sig}</span>
+</div>
+<div style="display:flex;justify-content:space-between;align-items:center;margin-top:10px;font-size:12px;color:#C5CDCA;">
+<span>Score {score} | Vol {vol_ratio}x</span>
+<strong style="color:#FFFFFF;font-size:15px;">₹{price}</strong>
+</div>
+</div>""",
+                        unsafe_allow_html=True,
+                    )
 
-            with st.expander(
-                f"SKIPPED / DATA ISSUES ({len(skipped)})"
-            ):
+            st.subheader("DELIVERY RESULTS")
 
-                st.dataframe(
-                    pd.DataFrame(skipped),
-                    use_container_width=True,
-                    hide_index=True,
+            render_compact_table(
+                top_delivery,
+                [
+                    "symbol",
+                    "signal",
+                    "score",
+                    "volume_ratio",
+                    "price",
+                    "stop_loss",
+                    "target",
+                    "risk_reward",
+                    "rsi",
+                    "sector",
+                ],
+                "delivery",
+            )
+
+            show_scan_time(result.get("at"))
+
+            skipped = result.get("skipped", [])
+
+            if skipped:
+
+                with st.expander(
+                    f"SKIPPED / DATA ISSUES ({len(skipped)})"
+                ):
+
+                    st.dataframe(
+                        pd.DataFrame(
+                            skipped,
+                            columns=["Symbol", "Reason"],
+                        ),
+                        use_container_width=True,
+                        hide_index=True,
+                    )
+                    
                 )
 
 
