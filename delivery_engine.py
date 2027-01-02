@@ -257,12 +257,20 @@ def calculate_weekly_confirmation(
     if weekly.empty:
         return False
 
-    # Exclude incomplete current week
-    latest_date = df.index[-1].normalize()
-
-    weekly = weekly.loc[
-        weekly.index.normalize() <= latest_date
-    ]
+    # Exclude incomplete current week when market has not closed Friday
+    last_date = df.index[-1]
+    last_week_end = last_date + pd.Timedelta(
+        days=(4 - last_date.weekday()) % 7
+    )
+    is_week_complete = (
+        last_date.weekday() == 4
+        or (last_date.weekday() == 6)
+    )
+    if not is_week_complete:
+        weekly = weekly.loc[
+            weekly.index.normalize() < last_week_end.normalize()
+        ]
+        
 
     if len(weekly) < 20:
         return False
