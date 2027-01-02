@@ -283,7 +283,7 @@ def render_compact_table(
         if col in df.columns
     ]
 
-        df = df[first]
+    df = df[first]
 
     st.dataframe(
         df,
