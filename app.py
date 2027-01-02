@@ -283,12 +283,7 @@ def render_compact_table(
         if col in df.columns
     ]
 
-    remaining = [
-        col for col in df.columns
-        if col not in first
-    ]
-
-    df = df[first + remaining]
+        df = df[first]
 
     st.dataframe(
         df,
@@ -631,26 +626,29 @@ margin-bottom:9px;
 </div>""",
                         unsafe_allow_html=True,
                     )
-
+         if st.button("View Details", key=f"del_detail_{index}_{sym}"):
+            st.session_state["selected_delivery_row"] = row
+            
             st.subheader("DELIVERY RESULTS")
 
             render_compact_table(
                 top_delivery,
-                [
-                    "symbol",
-                    "signal",
-                    "score",
-                    "volume_ratio",
-                    "price",
-                    "stop_loss",
-                    "target",
-                    "risk_reward",
-                    "rsi",
-                    "sector",
-                ],
+            [
+                "symbol",
+                "signal",
+                "score",
+                "volume_ratio",
+                "price",
+                "rsi",
+            ],
+                
                 "delivery",
             )
-
+    selected_row = st.session_state.get("selected_delivery_row")
+    if selected_row:
+        with st.expander(f"Details: {selected_row.get('symbol', '')}", expanded=True):
+            st.json(selected_row)
+            
             show_scan_time(result.get("at"))
 
             skipped = result.get("skipped", [])
