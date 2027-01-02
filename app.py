@@ -413,7 +413,7 @@ if scanner == "Intraday":
         # ----------------------------------------------------
 
                 # USE ENGINE FINAL TOP 3 RANKING
-        scan_rows = result.get("rows", [])
+        
         top_picks = scan_rows[:3]
 
         if top_picks:
