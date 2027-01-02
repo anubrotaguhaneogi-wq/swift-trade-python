@@ -23,7 +23,8 @@ import numpy as np
 import pandas as pd
 
 import market_data as market_data_engine
-from intraday_engine import SECTORS
+from midcap150_universe import MIDCAP150_SECTORS as SECTORS
+
 
 
 # =====================================================
